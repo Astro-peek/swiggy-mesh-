@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import type { SubmitGameResponse, TasteSuggestionDTO } from '@/types/api';
+import type { Json } from '@/types/database';
 import type { GameQuestionBankRow, GameSessionRow } from '@/lib/db-types';
 import { requireRole } from '@/lib/auth';
 import { enforceRateLimit } from '@/lib/rate-limit';
@@ -166,7 +167,7 @@ export async function POST(req: NextRequest) {
       .from('game_sessions')
       .update({
         submitted_at: now.toISOString(),
-        answers_json: body.answers ?? null,
+        answers_json: (body.answers ?? null) as Json,
         score: graded.score,
         coins_awarded: coinsAwarded,
         taste_suggestion_tag: allowedTag,

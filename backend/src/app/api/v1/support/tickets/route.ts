@@ -13,6 +13,7 @@ import type {
   RefundDecisionRow,
   SupportTicketRow,
 } from '@/lib/db-types';
+import type { Json } from '@/types/database';
 import { requireRole } from '@/lib/auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import {
@@ -236,7 +237,7 @@ export async function POST(req: NextRequest) {
         ticket_id: ticket.id,
         sender: 'system',
         content: safetyAlert.message,
-        structured_payload: { safety_alert: safetyAlert },
+        structured_payload: { safety_alert: { ...safetyAlert } } as Json,
       });
 
       await writeAuditLog({

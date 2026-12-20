@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import type { CampusMenuItemDTO, MenuUploadResponse } from '@/types/api';
+import type { Json } from '@/types/database';
 import { requireRole } from '@/lib/auth';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -169,7 +170,7 @@ export async function POST(req: NextRequest) {
       .from('menu_uploads')
       .update({
         status: 'draft',
-        ocr_raw_json: ocrResult.raw,
+        ocr_raw_json: ocrResult.raw as Json,
       })
       .eq('id', uploadId);
 

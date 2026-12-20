@@ -4,6 +4,7 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { CoinLedgerEntryType } from '@/types/api';
+import type { Database, Json } from '@/types/database';
 import type {
   RpcCoinBalanceResult,
   RpcDeleteDpdpResult,
@@ -15,16 +16,16 @@ import type {
 import { getServerEnv } from '@/lib/env';
 import { mapPostgresRpcError } from '@/lib/response';
 
-let adminClient: SupabaseClient | null = null;
+let adminClient: SupabaseClient<Database> | null = null;
 
-export function getSupabaseAdmin(): SupabaseClient {
+export function getSupabaseAdmin(): SupabaseClient<Database> {
   if (adminClient) return adminClient;
 
   const env = getServerEnv();
   const url = env.supabaseUrl || 'https://placeholder.supabase.co';
   const key = env.supabaseServiceRoleKey || 'placeholder-service-role-key';
 
-  adminClient = createClient(url, key, {
+  adminClient = createClient<Database>(url, key, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
@@ -76,10 +77,10 @@ export async function rpcPostCoinLedgerEntry(params: {
     p_delta: params.delta,
     p_entry_type: params.entryType,
     p_idempotency_key: params.idempotencyKey,
-    p_ref_type: params.refType ?? null,
-    p_ref_id: params.refId ?? null,
-    p_expires_at: params.expiresAt ?? null,
-    p_metadata: params.metadata ?? {},
+    p_ref_type: params.refType ?? undefined,
+    p_ref_id: params.refId ?? undefined,
+    p_expires_at: params.expiresAt ?? undefined,
+    p_metadata: (params.metadata ?? {}) as Json,
   });
 
   if (error) throw mapPostgresRpcError(error);

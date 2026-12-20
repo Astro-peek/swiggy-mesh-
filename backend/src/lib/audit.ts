@@ -3,6 +3,7 @@
 // =============================================================================
 
 import type { AuditActorType } from '@/types/api';
+import type { Json } from '@/types/database';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export async function writeAuditLog(params: {
@@ -22,7 +23,7 @@ export async function writeAuditLog(params: {
     entity_type: params.entityType,
     entity_id: params.entityId,
     rule_version: params.ruleVersion ?? null,
-    payload: params.payload ?? {},
+    payload: (params.payload ?? {}) as NonNullable<Json>,
   });
 
   if (error) {

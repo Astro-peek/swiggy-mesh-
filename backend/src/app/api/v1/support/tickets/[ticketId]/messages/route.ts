@@ -13,6 +13,7 @@ import type {
   SupportMessageRow,
   SupportTicketRow,
 } from '@/lib/db-types';
+import type { Json } from '@/types/database';
 import { requireRole } from '@/lib/auth';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import {
@@ -158,7 +159,7 @@ export async function POST(
           ticket_id: ticketId,
           sender: 'system',
           content: safetyAlert.message,
-          structured_payload: { safety_alert: safetyAlert },
+          structured_payload: { safety_alert: { ...safetyAlert } } as Json,
         })
         .select('*')
         .single();

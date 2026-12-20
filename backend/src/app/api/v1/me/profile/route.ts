@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import type { PatchProfileResponse, ProfileDTO } from '@/types/api';
+import type { TablesUpdate } from '@/types/database';
 import { requireRole } from '@/lib/auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { ApiRouteError, apiSuccess, handleRouteError } from '@/lib/response';
@@ -24,7 +25,7 @@ export async function PATCH(req: NextRequest) {
     const { userId } = await requireRole(req, ['student', 'partner', 'ops']);
     const body = patchProfileSchema.parse(await req.json());
 
-    const updateFields: Record<string, unknown> = {
+    const updateFields: TablesUpdate<'profiles'> = {
       updated_at: new Date().toISOString(),
     };
 

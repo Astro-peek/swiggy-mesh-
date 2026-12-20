@@ -149,6 +149,13 @@ export function mapPostgresRpcError(pgError: {
       'Insufficient coin balance for this transaction.'
     );
   }
+  if (msg.includes('ERR_FORBIDDEN')) {
+    return new ApiRouteError(
+      403,
+      'ERR_FORBIDDEN',
+      'You do not have permission to perform this action.'
+    );
+  }
   if (msg.includes('ERR_NOT_FOUND')) {
     return new ApiRouteError(404, 'ERR_NOT_FOUND', 'Requested resource was not found.');
   }

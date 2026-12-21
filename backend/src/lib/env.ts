@@ -14,6 +14,7 @@ export interface ServerEnv {
   razorpayKeySecret: string;
   razorpayWebhookSecret: string;
   qrHmacSecret: string;
+  cronSecret: string;
 }
 
 export function getServerEnv(): ServerEnv {
@@ -30,5 +31,6 @@ export function getServerEnv(): ServerEnv {
     razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET ?? '',
     qrHmacSecret:
       process.env.QR_HMAC_SECRET ?? 'messplus-dev-qr-hmac-secret-32-bytes-key!',
+    cronSecret: (process.env.CRON_SECRET ?? '').trim(),
   };
 }

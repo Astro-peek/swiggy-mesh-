@@ -8,7 +8,7 @@ import type { CampusRow, UserTasteProfileRow } from '@/lib/db-types';
 import { requireRole } from '@/lib/auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { getOpsConfig } from '@/lib/ops-config';
-import { fetchDiscoveryCandidates } from '@/lib/mcp';
+import { fetchDiscoveryCandidates, queryCampusFallback } from '@/lib/mcp';
 import { rankCandidateDishes } from '@/lib/scoring';
 import { maybeIssueDailyTargetedOffer } from '@/lib/games';
 import { getIstHour } from '@/lib/ist';
@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
         : campus?.lng ?? null;
 
     // 1. Fetch candidates (Swiggy MCP 8s timeout + 3m cache, or confirmed <24h campus fallback)
-    const discovery = await fetchDiscoveryCandidates({
+    let discovery = await fetchDiscoveryCandidates({
       campusId: profile.campus_id,
       locationConsent: taste.location_consent,
       mealPeriod,
@@ -95,12 +95,31 @@ export async function GET(req: NextRequest) {
     });
 
     // 2. Hard Safety Filter (FR-1.2) BEFORE 0-100 Scorer (FR-1.3)
-    const rankedItems = rankCandidateDishes(
+    let rankedItems = rankCandidateDishes(
       discovery.dishes,
       taste,
       mealPeriod,
       discovery.source
     );
+
+    // If live Swiggy MCP returned 0 safe items after FR-1.2 safety filtering
+    // (e.g. student has declared allergens and MCP items lack verified allergen matrices),
+    // automatically fall back to verified <24h campus_menu_items.
+    if (discovery.source === 'swiggy_mcp' && rankedItems.length === 0) {
+      const fallback = await queryCampusFallback(profile.campus_id);
+      discovery = {
+        source: 'campus_fallback',
+        fallbackUsed: true,
+        lastConfirmedAt: fallback.lastConfirmedAt,
+        dishes: fallback.dishes,
+      };
+      rankedItems = rankCandidateDishes(
+        discovery.dishes,
+        taste,
+        mealPeriod,
+        discovery.source
+      );
+    }
 
     // 3. Max-1 Session Nudge (M2) + 18+ Non-Holdout Daily Targeted Offer Gate
     let nudge: DiscoveryNudgeDTO | undefined;

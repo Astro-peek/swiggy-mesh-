@@ -84,7 +84,20 @@ export async function requireRole(
   }
 
   const supabase = getSupabaseAdmin();
-  const { data: userData, error: authError } = await supabase.auth.getUser(token);
+  let { data: userData, error: authError } = await supabase.auth.getUser(token);
+
+  // Single fast retry on transient network/5xx blips (never retry genuine 401/403 JWT rejections)
+  if (
+    authError &&
+    (!authError.status ||
+      authError.status >= 500 ||
+      /fetch failed|network|timeout|ECONNRESET/i.test(authError.message ?? ''))
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const retry = await supabase.auth.getUser(token);
+    userData = retry.data;
+    authError = retry.error;
+  }
 
   if (authError || !userData?.user) {
     throw new ApiRouteError(

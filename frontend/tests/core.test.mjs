@@ -73,12 +73,14 @@ test("frozen DTOs and every method/path match handlers", () => {
             .replace(/\[.*?\]/, ":id"),
       ),
     );
-  assert.equal(routes.length, 34);
+  assert.equal(routes.length, 36);
   assert.deepEqual(
     Object.values(endpoints)
       .map((x) => x.join(" "))
       .sort(),
-    routes.filter((x) => !x.includes("webhooks")).sort(),
+    routes
+      .filter((x) => !x.includes("webhooks") && !x.includes("/cron/"))
+      .sort(),
   );
 });
 test("no service credentials or direct DB access in app", () => {

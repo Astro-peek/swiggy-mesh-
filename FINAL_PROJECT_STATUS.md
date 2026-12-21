@@ -1,7 +1,7 @@
 # Mess+ — Final Project Status
 
 - **Frontend Ownership:** **COMPLETE**
-- **Overall Project Release Verdict:** **CONDITIONAL RELEASE CANDIDATE** *(zero concealed frontend defects; conditional strictly on external remote DB migration `007`, Razorpay webhook configuration, Swiggy MCP TLS/OAuth, Chrome Test Phone Numbers, and physical mobile QR + HTTPS verification)*
+- **Overall Project Release Verdict:** **CONDITIONAL RELEASE CANDIDATE** *(zero concealed frontend/backend defects; conditional strictly on external Razorpay webhook configuration, Chrome Test Phone Numbers, and physical mobile QR + HTTPS verification)*
 
 ---
 
@@ -16,16 +16,16 @@ The **Swiggy Mess+** full-stack platform (`frontend/` + `backend/` + `backend/su
 | Req ID | Feature | Implementation Status | Mock Verification (`npm run qa`) | Live Verification (`verify-live.mjs` + Chrome) | Remaining External Blocker |
 | --- | --- | --- | --- | --- | --- |
 | **FR-1.1** | OCR Menu Upload & Manual Confirm | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (manual `201`; `gemini-3.5-flash-lite` OCR `201`, `fallback=false`) | None |
-| **FR-1.2** | Hard Allergen & Diet Exclusions + DOB Gate | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (`peanuts`/unverified/stale excluded; `/profile` DOB `readOnly`; `403` DOB bypass lock) | Apply `007` remotely for direct-DB trigger |
+| **FR-1.2** | Hard Allergen & Diet Exclusions + DOB Gate | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (`peanuts`/unverified/stale excluded; `/profile` DOB `readOnly`; `403` DOB bypass lock; remote `007` RLS column + DOB trigger verified) | None |
 | **FR-1.3** | Recommendation Scoring & Nudges | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (`<=2` reasons; live Chrome `/discover` dishes & modal) | None |
-| **FR-1.4** | Swiggy Food MCP & `<24 h` Fallback | **IMPLEMENTED** | **MOCK VERIFIED** | **FALLBACK LIVE VERIFIED / LIVE MCP BLOCKED** (`<24 h` campus fallback passes; Fortinet proxy `SELF_SIGNED_CERT_IN_CHAIN` & no OAuth token) | Trusted TLS CA + authorized Swiggy MCP OAuth |
+| **FR-1.4** | Swiggy Food & Dineout MCP + `<24 h` Fallback | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (OAuth 2.1 PKCE live on `swiggy-food` & `swiggy-dineout` HTTP 200; automatic `<24 h` campus fallback when allergen-filtered or unauthenticated) | None |
 | **FR-2.1** | Subscription Plans, Razorpay & Webhook | **IMPLEMENTED** | **MOCK VERIFIED** | **PARTIALLY LIVE VERIFIED / WEBHOOK BLOCKED** (`plans`, savings calculator, Group 20 create, live sandbox `order_*`, `401` unsigned webhook) | Configure `RAZORPAY_WEBHOOK_SECRET` + live sandbox webhook URL |
 | **FR-2.2** | Pause (8 PM IST), Cancel & Refund Guard | **IMPLEMENTED** | **MOCK VERIFIED** | **API & LIFECYCLE LIVE VERIFIED / LIVE PAY_* REFUND PENDING** (pause `200`, dup pause reject, cancel `799`, dup cancel reject) | Verify against captured real sandbox `pay_*` payment |
 | **FR-2.3** | QR Pass & Concurrent Redemption | **IMPLEMENTED** | **MOCK VERIFIED** (synthetic camera decode + track stop) | **API & CHROME LIVE VERIFIED / PHYSICAL QR PENDING** (HMAC QR, cross-partner `403`, `[200, 409]` concurrent race, Chrome `/partner`) | Physical mobile camera scan over HTTPS |
 | **FR-3.1** | Daily Games (Trivia, This or That, Memory) | **IMPLEMENTED** | **MOCK VERIFIED** (`54 ms` start) | **LIVE VERIFIED** (`/games/hub`, `/games/start`, server-graded `/games/submit`) | None |
 | **FR-3.2** | Streaks & 18+ Taste Gate | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (minor `taste_suggestion` suppressed, `403` confirm rejected) | None |
 | **FR-3.3** | Coin Wallet, Expiry & Discounts | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (`/coins/wallet`, `DISC_20` preview, idempotent order replay) | None |
-| **FR-3.4** | Targeted Offers & Ops Kill Switches | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (`/ops/config`, `/ops/audit-logs`, `earning_enabled=false` propagation) | Apply `007` remotely to block direct PostgREST `SELECT holdout_group` |
+| **FR-3.4** | Targeted Offers & Ops Kill Switches | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (`/ops/config`, `/ops/audit-logs`, `earning_enabled=false` propagation; remote `007` blocks direct PostgREST `SELECT holdout_group`) | None |
 | **FR-4.1** | Grounded En/Hi/Hinglish AI Support | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (grounded live AI reply + Hindi prompt-injection rejection) | None |
 | **FR-4.2** | Deterministic Refund Policy & Late Goodwill | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (`late-goodwill`, `rule_version` stripped from student payloads) | None |
 | **FR-4.3** | Evidence Limits (3x `10 MB`) & Fraud Controls | **IMPLEMENTED** | **MOCK VERIFIED** | **LIVE VERIFIED** (`sha256_hash` / `is_duplicate_hash` hidden from students, 4th photo `400 ERR_EVIDENCE_LIMIT`) | None |
@@ -48,9 +48,7 @@ The **Swiggy Mess+** full-stack platform (`frontend/` + `backend/` + `backend/su
 ## 4. Verification Summary & Remaining External Blockers
 
 - **Passes Without Failures:** Frontend `typecheck`, `lint`, `28/28` unit tests, `17/17` build, `npm run qa`, `0` vulns; Backend `typecheck`, `build` (`32` v1 + `/api/health`), `0` vulns; Live Chrome auth/RBAC smoke suite.
-- **Live Backend Suite (`verify-live.mjs`):** **13 PASS**, **1 BLOCKED** (`RAZORPAY_WEBHOOK_SECRET` unset), **1 FAIL** (`[FAIL] Runtime RLS (profiles column guard)` — `007_rls_profile_column_guard.sql` not yet executed in remote Supabase SQL Editor).
+- **Live Backend Suite (`verify-live.mjs`):** **14 PASS**, **1 BLOCKED** (`RAZORPAY_WEBHOOK_SECRET` unset), **0 FAIL** (Migration `007` RLS column guard + DOB trigger, Migration `008` retention cron, and live Swiggy Food & Dineout MCP OAuth all verified).
 - **Remaining External Blockers:**
-  1. Execute [007_rls_profile_column_guard.sql](backend/supabase/migrations/007_rls_profile_column_guard.sql) in remote Supabase SQL Editor (`P0`).
-  2. Configure live `RAZORPAY_WEBHOOK_SECRET` + HTTPS webhook endpoint and test captured payment/refund delivery (`P0`).
-  3. Provide trusted TLS CA / OAuth for `https://mcp.swiggy.com/food` (`P1`).
-  4. Register staging phone numbers `919999910001`–`919999910006` in Supabase Phone Test Numbers for browser OTP login + perform physical mobile QR test over HTTPS (`P1`).
+  1. Configure live `RAZORPAY_WEBHOOK_SECRET` + HTTPS webhook endpoint in Razorpay Dashboard and verify captured payment/refund delivery (`P0`).
+  2. Register staging phone numbers `919999910001`–`919999910006` in Supabase Phone Test Numbers for browser OTP login + perform physical mobile QR test over HTTPS (`P1`).

@@ -346,7 +346,7 @@ function parseMcpDishes(payload: unknown): CandidateDish[] {
     .filter((d): d is CandidateDish => d !== null);
 }
 
-async function queryCampusFallback(
+export async function queryCampusFallback(
   campusId: string | null
 ): Promise<{ dishes: CandidateDish[]; lastConfirmedAt: string | null }> {
   const supabase = getSupabaseAdmin();

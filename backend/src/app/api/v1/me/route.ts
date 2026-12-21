@@ -5,7 +5,7 @@ import type {
   UserStreaksDTO,
   UserSubscriptionDTO,
 } from '@/types/api';
-import { requireRole } from '@/lib/auth';
+import { requireRole, toPublicProfileDto } from '@/lib/auth';
 import { getSupabaseAdmin, rpcGetUserCoinBalance } from '@/lib/supabase';
 import { apiSuccess, handleRouteError } from '@/lib/response';
 
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
     ]);
 
     const payload: GetMeResponse = {
-      profile,
+      profile: toPublicProfileDto(profile),
       taste_profile: (tasteRes.data as TasteProfileDTO | null) ?? null,
       coin_balance: coinBalance,
       streaks: (streaksRes.data as UserStreaksDTO | null) ?? null,

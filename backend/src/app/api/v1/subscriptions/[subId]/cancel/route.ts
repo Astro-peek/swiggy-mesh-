@@ -55,34 +55,65 @@ export async function POST(
     const refundAmountInr =
       sub.meals_remaining === sub.meals_total
         ? sub.amount_paid_inr
-        : Math.floor((sub.meals_remaining / sub.meals_total) * sub.amount_paid_inr);
-
-    const refundResult = await issueRazorpayRefund({
-      paymentId: sub.razorpay_payment_id,
-      amountInr: refundAmountInr,
-      idempotencyKey: `sub_cancel:${sub.id}`,
-      notes: {
-        subscription_id: sub.id,
-        user_id: sub.user_id,
-        reason: body.reason,
-      },
-    });
+        : Math.floor((sub.meals_remaining * sub.amount_paid_inr) / sub.meals_total);
 
     const cancelledAt = new Date().toISOString();
-    const { error: updErr } = await supabase
+    const { data: lockedRow, error: updErr } = await supabase
       .from('user_subscriptions')
       .update({
         status: 'cancelled',
         cancelled_at: cancelledAt,
         refund_amount_inr: refundAmountInr,
       })
-      .eq('id', sub.id);
+      .eq('id', sub.id)
+      .eq('status', 'active')
+      .select('id')
+      .maybeSingle();
 
     if (updErr) {
       throw new ApiRouteError(
         500,
         'ERR_VALIDATION',
         `Failed to cancel subscription: ${updErr.message}`
+      );
+    }
+
+    if (!lockedRow) {
+      throw new ApiRouteError(
+        409,
+        'ERR_IDEMPOTENCY_CONFLICT',
+        'Subscription cancellation already processed.'
+      );
+    }
+
+    let refundResult;
+    try {
+      refundResult = await issueRazorpayRefund({
+        paymentId: sub.razorpay_payment_id,
+        amountInr: refundAmountInr,
+        idempotencyKey: `sub_cancel:${sub.id}`,
+        notes: {
+          subscription_id: sub.id,
+          user_id: sub.user_id,
+          reason: body.reason,
+        },
+      });
+    } catch (refundErr) {
+      await supabase
+        .from('user_subscriptions')
+        .update({
+          status: 'active',
+          cancelled_at: null,
+          refund_amount_inr: null,
+        })
+        .eq('id', sub.id)
+        .eq('status', 'cancelled');
+      throw new ApiRouteError(
+        502,
+        'ERR_VALIDATION',
+        refundErr instanceof Error
+          ? refundErr.message
+          : 'Razorpay refund request failed.'
       );
     }
 

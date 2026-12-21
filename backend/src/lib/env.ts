@@ -7,6 +7,7 @@ export interface ServerEnv {
   supabaseAnonKey: string;
   supabaseServiceRoleKey: string;
   geminiApiKey: string;
+  geminiModel: string;
   swiggyMcpEndpointUrl: string;
   swiggyMcpApiKey: string;
   razorpayKeyId: string;
@@ -21,6 +22,7 @@ export function getServerEnv(): ServerEnv {
     supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '',
     supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? '',
     geminiApiKey: process.env.GEMINI_API_KEY ?? '',
+    geminiModel: (process.env.GEMINI_MODEL ?? '').trim() || 'gemini-3.5-flash-lite',
     swiggyMcpEndpointUrl: (process.env.SWIGGY_MCP_ENDPOINT_URL ?? '').trim(),
     swiggyMcpApiKey: (process.env.SWIGGY_MCP_API_KEY ?? '').trim(),
     razorpayKeyId: process.env.RAZORPAY_KEY_ID ?? 'rzp_test_messplus_sandbox',

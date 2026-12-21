@@ -3,7 +3,7 @@
 // =============================================================================
 
 import type { NextRequest } from 'next/server';
-import type { UserRole } from '@/types/api';
+import type { ProfileDTO, UserRole } from '@/types/api';
 import type { ProfileRow } from '@/lib/db-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { ApiRouteError } from '@/lib/response';
@@ -132,5 +132,26 @@ export async function requireRole(
     userId,
     token,
     profile: typedProfile,
+  };
+}
+
+/**
+ * Explicit allowlist serializer for user-facing ProfileDTO.
+ * NEVER exposes internal holdout_group or risk_flag to browsers.
+ */
+export function toPublicProfileDto(row: ProfileRow): ProfileDTO {
+  return {
+    id: row.id,
+    phone: row.phone,
+    full_name: row.full_name,
+    role: row.role,
+    campus_id: row.campus_id,
+    default_drop_point_id: row.default_drop_point_id,
+    preferred_lang: row.preferred_lang,
+    date_of_birth: row.date_of_birth,
+    is_adult_verified: Boolean(row.is_adult_verified),
+    deleted_at: row.deleted_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
   };
 }

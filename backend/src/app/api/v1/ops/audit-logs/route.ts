@@ -3,8 +3,8 @@ import type {
   AuditLogDTO,
   EscalatedTicketHandoffDTO,
   GetOpsAuditLogsResponse,
+  OpsRefundDecisionDTO,
   OrderDTO,
-  RefundDecisionDTO,
   SupportMessageDTO,
 } from '@/types/api';
 import type {
@@ -117,7 +117,7 @@ export async function GET(req: NextRequest) {
       msgsByTicket.set(m.ticket_id, list);
     }
 
-    const decisionsByTicket = new Map<string, RefundDecisionDTO[]>();
+    const decisionsByTicket = new Map<string, OpsRefundDecisionDTO[]>();
     for (const d of (decisionsRes.data as RefundDecisionRow[] | null) ?? []) {
       const list = decisionsByTicket.get(d.ticket_id) ?? [];
       list.push({

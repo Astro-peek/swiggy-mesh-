@@ -1,7 +1,8 @@
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
-import type { PatchProfileResponse, ProfileDTO } from '@/types/api';
-import { requireRole } from '@/lib/auth';
+import type { PatchProfileResponse } from '@/types/api';
+import type { ProfileRow } from '@/lib/db-types';
+import { requireRole, toPublicProfileDto } from '@/lib/auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { ApiRouteError, apiSuccess, handleRouteError } from '@/lib/response';
 
@@ -21,8 +22,21 @@ const patchProfileSchema = z
 
 export async function PATCH(req: NextRequest) {
   try {
-    const { userId } = await requireRole(req, ['student', 'partner', 'ops']);
+    const { userId, profile } = await requireRole(req, ['student', 'partner', 'ops']);
     const body = patchProfileSchema.parse(await req.json());
+
+    if (
+      profile.date_of_birth !== null &&
+      body.date_of_birth !== undefined &&
+      body.date_of_birth !== profile.date_of_birth &&
+      profile.role !== 'ops'
+    ) {
+      throw new ApiRouteError(
+        403,
+        'ERR_FORBIDDEN',
+        'Date of birth cannot be modified once verified.'
+      );
+    }
 
     const updateFields: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
@@ -36,7 +50,10 @@ export async function PATCH(req: NextRequest) {
     if (body.preferred_lang !== undefined) {
       updateFields.preferred_lang = body.preferred_lang;
     }
-    if (body.date_of_birth !== undefined) {
+    if (
+      body.date_of_birth !== undefined &&
+      (profile.date_of_birth === null || profile.role === 'ops')
+    ) {
       updateFields.date_of_birth = body.date_of_birth;
     }
 
@@ -57,7 +74,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     const payload: PatchProfileResponse = {
-      profile: data as ProfileDTO,
+      profile: toPublicProfileDto(data as ProfileRow),
     };
 
     return apiSuccess(payload);

@@ -9,3 +9,4 @@ test-results/
 test-results.json
 .next-dev/
 .DS_Store
+.vercel

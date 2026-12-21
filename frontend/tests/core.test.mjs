@@ -65,7 +65,12 @@ test("frozen DTOs and every method/path match handlers", () => {
         ),
       ].map(
         (m) =>
-          m[1] + " /" + x.replace("/route.ts", "").replace(/\[.*?\]/, ":id"),
+          m[1] +
+          " /" +
+          x
+            .replaceAll("\\", "/")
+            .replace("/route.ts", "")
+            .replace(/\[.*?\]/, ":id"),
       ),
     );
   assert.equal(routes.length, 34);

@@ -26,7 +26,10 @@ export async function GET() {
     checks: {
       db_ok: dbOk,
       gemini_configured: Boolean(env.geminiApiKey),
-      mcp_configured: Boolean(env.swiggyMcpEndpointUrl),
+      mcp_configured: Boolean(env.swiggyMcpEndpointUrl || env.swiggyMcpDineoutUrl),
+      mcp_food_configured: Boolean(env.swiggyMcpEndpointUrl),
+      mcp_dineout_configured: Boolean(env.swiggyMcpDineoutUrl),
+      mcp_authenticated: Boolean(env.swiggyMcpApiKey),
       razorpay_webhook_configured: hasConfiguredWebhookSecret(),
     },
   };

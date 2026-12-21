@@ -1,3 +1,6 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 const origins = [
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.NEXT_PUBLIC_API_BASE_URL,
@@ -32,6 +35,7 @@ const csp = [
   "form-action 'self'",
 ].join("; ");
 const config = {
+  outputFileTracingRoot: path.dirname(fileURLToPath(import.meta.url)),
   distDir: process.env.NODE_ENV === "development" ? ".next-dev" : ".next",
   images: {
     deviceSizes: [256, 384, 640, 768, 920, 1280, 1920],

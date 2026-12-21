@@ -110,6 +110,13 @@ async function main() {
   });
   assert.equal(minorDobBypass.status, 403, 'Under-18 student must not bypass DOB lock via API!');
 
+  const adultDobTamper = await api('/me/profile', {
+    method: 'PATCH',
+    token: s1.token,
+    body: { date_of_birth: '2011-05-15' },
+  });
+  assert.equal(adultDobTamper.status, 403, 'Verified 18+ student must not modify DOB via API!');
+
   const me1 = await api('/me', { token: s1.token });
   assert.equal(me1.status, 200);
   assert.equal(me1.json.data.profile.role, 'student');
@@ -150,10 +157,15 @@ async function main() {
   const s1CallsRpc = await s1.client.rpc('get_user_coin_balance', { p_user_id: s1.userId });
   assert.ok(s1CallsRpc.error, 'authenticated must NOT be allowed to call SECURITY DEFINER RPC directly');
 
-  // Check whether 007_rls_profile_column_guard is active on remote DB yet
+  // Check 007_rls_profile_column_guard on remote DB (SELECT, wildcard, role escalation, DOB lock)
   const s1SelectConf = await s1.client
     .from('profiles')
     .select('holdout_group, risk_flag, deleted_at')
+    .eq('id', s1.userId)
+    .maybeSingle();
+  const s1SelectWildcard = await s1.client
+    .from('profiles')
+    .select('*')
     .eq('id', s1.userId)
     .maybeSingle();
   const s1Escalate = await s1.client
@@ -161,15 +173,24 @@ async function main() {
     .update({ role: 'ops' })
     .eq('id', s1.userId)
     .select('role');
-  if (s1Escalate.error && s1SelectConf.error) {
-    record('Runtime RLS + Column Guard (profiles SELECT/UPDATE/DOB)', 'PASS', 'Direct PostgREST privileged column read & escalation blocked');
+  const s1DobGuard = await s1.client
+    .from('profiles')
+    .update({ date_of_birth: '2011-05-15' })
+    .eq('id', s1.userId)
+    .select('date_of_birth');
+
+  if (s1Escalate.error && s1SelectConf.error && s1SelectWildcard.error && s1DobGuard.error) {
+    record(
+      'Runtime RLS + Column Guard (profiles SELECT/UPDATE/DOB)',
+      'PASS',
+      'Direct PostgREST privileged column read, wildcard select, role escalation & DOB tamper blocked'
+    );
   } else {
-    // Restore role immediately via admin & report blocker cleanly!
     await admin.from('profiles').update({ role: 'student' }).eq('id', s1.userId);
     record(
       'Runtime RLS (profiles column guard)',
       'FAIL',
-      `Migration 007_rls_profile_column_guard.sql not yet applied on remote DB (updateErr=${Boolean(s1Escalate.error)}, selectErr=${Boolean(s1SelectConf.error)})`
+      `Migration 007_rls_profile_column_guard.sql incomplete (updateErr=${Boolean(s1Escalate.error)}, selectErr=${Boolean(s1SelectConf.error)}, wildcardErr=${Boolean(s1SelectWildcard.error)}, dobErr=${Boolean(s1DobGuard.error)})`
     );
   }
   record('Runtime RLS (anon/cross-user/ops/RPC)', 'PASS');
@@ -405,7 +426,6 @@ async function main() {
   });
   assert.ok(gStart.status === 200 || gStart.status === 201, `Expected 200/201 from /games/start, got ${gStart.status}`);
   const answers = Object.fromEntries(gStart.json.data.questions_sanitized.map((q) => [q.id, 'a']));
-  // Wait 3.1s for plausible timing
   await new Promise((r) => setTimeout(r, 3100));
   const gSubmit = await api('/games/submit', {
     method: 'POST',
@@ -598,7 +618,7 @@ async function main() {
   assert.ok(safetyRes.json.data.safety_alert?.emergency_number === '112');
   record('FR-4.1/4.2/4.3/4.4 Support, Bilingual/Injection Defense, Evidence Limit & Safety', 'PASS', `AI reply ${aiMs}ms`);
 
-  // 9. Ops Dashboard, Kill Switch Propagation & Audit Logs (Ops only)
+  // 9. Ops Dashboard, Kill Switch Propagation, Retention Cron & Audit Logs (Ops only)
   const opsCfg = await api('/ops/config', { token: ops.token });
   assert.equal(opsCfg.status, 200);
   const origEarning = opsCfg.json.data.config.earning_enabled;
@@ -626,7 +646,13 @@ async function main() {
   }
   const opsLogs = await api('/ops/audit-logs?limit=10', { token: ops.token });
   assert.equal(opsLogs.status, 200);
-  record('Ops Config, Kill Switch Propagation & Audit Logs', 'PASS');
+
+  const cronDenied = await api('/cron/retention-cleanup?dry_run=true');
+  assert.equal(cronDenied.status, 401);
+  const cronDryRun = await api('/cron/retention-cleanup?dry_run=true', { token: ops.token });
+  assert.equal(cronDryRun.status, 200);
+  assert.equal(cronDryRun.json.data.dry_run, true);
+  record('Ops Config, Kill Switch Propagation, Retention Cron & Audit Logs', 'PASS');
 
   // 10. DPDP Account Deletion on dedicated disposable account + 401 re-check
   const delRes = await api('/me/data', {

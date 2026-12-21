@@ -153,7 +153,8 @@ export function mapPostgresRpcError(pgError: {
     return new ApiRouteError(
       403,
       'ERR_FORBIDDEN',
-      'You do not have permission to perform this action.'
+      msg.replace(/^.*ERR_FORBIDDEN:\s*/i, '') ||
+        'You do not have permission to perform this action.'
     );
   }
   if (msg.includes('ERR_NOT_FOUND')) {

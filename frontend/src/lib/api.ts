@@ -166,37 +166,46 @@ export async function api<K extends Op>(
       const hit = plansCache.get(cacheKey);
       if (hit && hit.expiresAt > Date.now()) return hit.value as Output<K>;
     }
-    const existing = inflightGets.get(cacheKey) as Promise<Output<K>> | undefined;
-    if (existing) {
-      if (!options.signal) return existing;
-      if (options.signal.aborted) throw new Failure("timeout");
-      return new Promise<Output<K>>((resolve, reject) => {
-        const onAbort = () => reject(new Failure("timeout"));
-        options.signal!.addEventListener("abort", onAbort, { once: true });
-        existing.then(
-          (val) => {
-            options.signal?.removeEventListener("abort", onAbort);
-            resolve(val);
-          },
-          (err) => {
-            options.signal?.removeEventListener("abort", onAbort);
-            reject(err);
-          },
-        );
-      });
+    let work = inflightGets.get(cacheKey) as Promise<Output<K>> | undefined;
+    if (!work) {
+      work = executeApi(
+        op,
+        body,
+        { id: options.id, query: options.query },
+        version,
+        method,
+        path,
+      )
+        .then((val) => {
+          if (op === "plans" && version === generation) {
+            plansCache.set(cacheKey, {
+              value: val,
+              expiresAt: Date.now() + 60_000,
+            });
+          }
+          return val;
+        })
+        .finally(() => {
+          inflightGets.delete(cacheKey);
+        });
+      inflightGets.set(cacheKey, work);
     }
-    const work = executeApi(op, body, options, version, method, path)
-      .then((val) => {
-        if (op === "plans" && version === generation) {
-          plansCache.set(cacheKey, { value: val, expiresAt: Date.now() + 60_000 });
-        }
-        return val;
-      })
-      .finally(() => {
-        inflightGets.delete(cacheKey);
-      });
-    inflightGets.set(cacheKey, work);
-    return work;
+    if (!options.signal) return work;
+    if (options.signal.aborted) throw new Failure("timeout");
+    return new Promise<Output<K>>((resolve, reject) => {
+      const onAbort = () => reject(new Failure("timeout"));
+      options.signal!.addEventListener("abort", onAbort, { once: true });
+      work!.then(
+        (val) => {
+          options.signal?.removeEventListener("abort", onAbort);
+          resolve(val);
+        },
+        (err) => {
+          options.signal?.removeEventListener("abort", onAbort);
+          reject(err);
+        },
+      );
+    });
   }
 
   if (op === "checkout" || op === "cancel" || op === "pause") {

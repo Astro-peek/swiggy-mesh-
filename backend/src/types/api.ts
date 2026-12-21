@@ -366,6 +366,30 @@ export interface ScoredDishDTO {
   score: number;
   match_reasons: string[];
   fee_breakdown: FeeBreakdownDTO;
+  source_origin?: 'campus_menu' | 'swiggy_food';
+  rating?: number | null;
+}
+
+export interface DineoutSpotDTO {
+  id: string;
+  name: string;
+  locality: string;
+  rating: number | null;
+  cost_for_two_inr: number | null;
+  cuisines: string[];
+  offer_text: string | null;
+  slots: string[];
+  source: 'swiggy_dineout' | 'campus_curated';
+}
+
+export interface DiscoveryDineoutResponse {
+  source: 'swiggy_dineout' | 'campus_curated';
+  spots: DineoutSpotDTO[];
+  selected_spot_details?: {
+    id: string;
+    summary: string;
+    slots: string[];
+  };
 }
 
 export interface TargetedOfferDTO {
@@ -388,6 +412,9 @@ export interface DiscoveryRecommendationsResponse {
   last_confirmed_at?: string | null;
   items: ScoredDishDTO[];
   nudge?: DiscoveryNudgeDTO;
+  allergen_fallback_applied?: boolean;
+  swiggy_live_available?: boolean;
+  swiggy_avg_meal_price_inr?: number | null;
 }
 
 // =============================================================================
@@ -419,6 +446,9 @@ export interface PlanSavingsComparisonDTO {
 export interface CalculateSavingsResponse {
   current_monthly_spend_inr: number;
   comparisons: PlanSavingsComparisonDTO[];
+  live_swiggy_benchmark_inr?: number | null;
+  live_benchmark_sample_count?: number;
+  live_benchmark_source?: 'swiggy_food' | 'campus_menu';
 }
 
 export interface SubscriptionCheckoutRequest {
@@ -549,6 +579,19 @@ export interface GamesHubResponse {
     redemption_enabled: boolean;
     offers_enabled: boolean;
   };
+  spin_played_today?: boolean;
+  spin_max_coins?: number;
+}
+
+export interface SpinThaliResponse {
+  segment_index: number;
+  segment_label: string;
+  coins_awarded: number;
+  is_practice: boolean;
+  already_spun_today: boolean;
+  cap_reached: boolean;
+  new_balance: number;
+  streak_multiplier: number;
 }
 
 export interface StartGameRequest {

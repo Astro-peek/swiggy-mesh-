@@ -86,39 +86,71 @@ export async function GET(req: NextRequest) {
         : campus?.lng ?? null;
 
     // 1. Fetch candidates (Swiggy MCP 8s timeout + 3m cache, or confirmed <24h campus fallback)
-    let discovery = await fetchDiscoveryCandidates({
-      campusId: profile.campus_id,
-      locationConsent: taste.location_consent,
-      mealPeriod,
-      lat,
-      lng,
-    });
+    let [discovery, campusMenu] = await Promise.all([
+      fetchDiscoveryCandidates({
+        campusId: profile.campus_id,
+        locationConsent: taste.location_consent,
+        mealPeriod,
+        lat,
+        lng,
+      }),
+      queryCampusFallback(profile.campus_id),
+    ]);
+
+    const swiggyLiveAvailable = discovery.source === 'swiggy_mcp';
+    const swiggyPrices = swiggyLiveAvailable
+      ? discovery.dishes
+          .map((d) => d.price_inr)
+          .filter((p) => Number.isFinite(p) && p > 0)
+      : [];
+    const swiggyAvgMealPriceInr =
+      swiggyPrices.length > 0
+        ? Math.round(
+            swiggyPrices.reduce((a, b) => a + b, 0) / swiggyPrices.length
+          )
+        : null;
 
     // 2. Hard Safety Filter (FR-1.2) BEFORE 0-100 Scorer (FR-1.3)
-    let rankedItems = rankCandidateDishes(
+    const swiggyRanked = rankCandidateDishes(
       discovery.dishes,
       taste,
       mealPeriod,
       discovery.source
     );
+    const campusRanked = rankCandidateDishes(
+      campusMenu.dishes,
+      taste,
+      mealPeriod,
+      'campus_fallback'
+    );
 
-    // If live Swiggy MCP returned 0 safe items after FR-1.2 safety filtering
-    // (e.g. student has declared allergens and MCP items lack verified allergen matrices),
-    // automatically fall back to verified <24h campus_menu_items.
-    if (discovery.source === 'swiggy_mcp' && rankedItems.length === 0) {
-      const fallback = await queryCampusFallback(profile.campus_id);
-      discovery = {
-        source: 'campus_fallback',
-        fallbackUsed: true,
-        lastConfirmedAt: fallback.lastConfirmedAt,
-        dishes: fallback.dishes,
-      };
-      rankedItems = rankCandidateDishes(
-        discovery.dishes,
-        taste,
-        mealPeriod,
-        discovery.source
-      );
+    let rankedItems = swiggyRanked;
+    let allergenFallbackApplied = false;
+
+    if (discovery.source === 'swiggy_mcp') {
+      if (swiggyRanked.length === 0) {
+        // Student has declared allergens (or strict diet) and unverified MCP items were all filtered out
+        allergenFallbackApplied = (taste.declared_allergens?.length ?? 0) > 0;
+        discovery = {
+          source: 'campus_fallback',
+          fallbackUsed: true,
+          lastConfirmedAt: campusMenu.lastConfirmedAt,
+          dishes: campusMenu.dishes,
+        };
+        rankedItems = campusRanked;
+      } else {
+        // Merge verified campus dishes alongside live Swiggy dishes so source filters work cleanly
+        const seenIds = new Set(swiggyRanked.map((d) => d.id));
+        const merged = [...swiggyRanked];
+        for (const item of campusRanked) {
+          if (!seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            merged.push(item);
+          }
+        }
+        merged.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.price_inr - b.price_inr));
+        rankedItems = merged;
+      }
     }
 
     // 3. Max-1 Session Nudge (M2) + 18+ Non-Holdout Daily Targeted Offer Gate
@@ -188,9 +220,12 @@ export async function GET(req: NextRequest) {
       source: discovery.source,
       ...(discovery.source === 'campus_fallback'
         ? { last_confirmed_at: discovery.lastConfirmedAt }
-        : {}),
+        : { last_confirmed_at: campusMenu.lastConfirmedAt }),
       items: rankedItems,
       ...(nudge ? { nudge } : {}),
+      allergen_fallback_applied: allergenFallbackApplied,
+      swiggy_live_available: swiggyLiveAvailable,
+      swiggy_avg_meal_price_inr: swiggyAvgMealPriceInr,
     };
 
     return apiSuccess(payload, {

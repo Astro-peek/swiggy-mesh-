@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const supabase = getSupabaseAdmin();
     const todayIst = getIstToday();
 
-    const [opsConfig, earnedToday, sessionsRes, streaksRes] = await Promise.all([
+    const [opsConfig, earnedToday, sessionsRes, streaksRes, spinRes] = await Promise.all([
       getOpsConfig(),
       getTodayGameCoinsEarned(userId, todayIst),
       supabase
@@ -32,6 +32,11 @@ export async function GET(req: NextRequest) {
         .from('user_streaks')
         .select('*')
         .eq('user_id', userId)
+        .maybeSingle(),
+      supabase
+        .from('coin_ledger')
+        .select('id')
+        .eq('idempotency_key', `spin_thali:${userId}:${todayIst}`)
         .maybeSingle(),
     ]);
 
@@ -75,6 +80,8 @@ export async function GET(req: NextRequest) {
         redemption_enabled: opsConfig.redemption_enabled,
         offers_enabled: opsConfig.offers_enabled,
       },
+      spin_played_today: Boolean(spinRes.data),
+      spin_max_coins: 5,
     };
 
     return apiSuccess(payload);

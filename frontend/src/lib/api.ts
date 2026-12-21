@@ -25,6 +25,7 @@ export const endpoints = {
   confirm: ["POST", "/menus/:id/confirm"],
   manual: ["POST", "/menus/manual"],
   feed: ["GET", "/discovery/recommendations"],
+  dineout: ["GET", "/discovery/dineout"],
   order: ["POST", "/orders/checkout"],
   plans: ["GET", "/subscriptions/plans"],
   savings: ["POST", "/subscriptions/calculate-savings"],
@@ -38,6 +39,7 @@ export const endpoints = {
   hub: ["GET", "/games/hub"],
   start: ["POST", "/games/start"],
   submit: ["POST", "/games/submit"],
+  spin: ["POST", "/games/spin"],
   suggest: ["POST", "/games/taste-suggestion/confirm"],
   wallet: ["GET", "/coins/wallet"],
   preview: ["POST", "/coins/redeem-preview"],
@@ -60,6 +62,7 @@ export interface Contract {
   confirm: [A.ConfirmMenuRequest, A.ConfirmMenuResponse];
   manual: [A.ManualMenuRequest, A.ManualMenuResponse];
   feed: [undefined, A.DiscoveryRecommendationsResponse];
+  dineout: [undefined, A.DiscoveryDineoutResponse];
   order: [A.OrderCheckoutRequest, A.OrderCheckoutResponse];
   plans: [undefined, A.SubscriptionPlansResponse];
   savings: [A.CalculateSavingsRequest, A.CalculateSavingsResponse];
@@ -73,6 +76,7 @@ export interface Contract {
   hub: [undefined, A.GamesHubResponse];
   start: [A.StartGameRequest, A.StartGameResponse];
   submit: [A.SubmitGameRequest, A.SubmitGameResponse];
+  spin: [undefined, A.SpinThaliResponse];
   suggest: [A.ConfirmTasteSuggestionRequest, A.ConfirmTasteSuggestionResponse];
   wallet: [undefined, A.CoinsWalletResponse];
   preview: [A.RedeemPreviewRequest, A.RedeemPreviewResponse];

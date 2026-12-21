@@ -4,7 +4,9 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import { useRead, useTask, useApp } from "@/lib/context";
 import { api, Failure } from "@/lib/api";
 import { day, stamp } from "@/lib/time";
+import { CheckCircle2 } from "lucide-react";
 import { State, Shell, Empty, Options } from "@/components/ui";
+import { CountUp, SkeletonCards } from "@/components/Polish";
 import type { RedeemQrResponse } from "@/types/api";
 import type { Html5Qrcode, CameraDevice } from "html5-qrcode";
 function Camera({ scan }: { scan: (s: string) => void }) {
@@ -187,7 +189,10 @@ export default function Partner() {
               className="notice success redeemed"
               role="status"
             >
-              <b>{t("MEAL REDEEMED")}</b>
+              <b className="row">
+                <CheckCircle2 size={18} color="var(--success)" />
+                {t("MEAL REDEEMED")}
+              </b>
               <p>
                 {result.student_name} · {result.meal_slot_id}
               </p>
@@ -211,7 +216,11 @@ export default function Partner() {
               onChange={(e) => pick(e.target.value || day())}
             />
           </label>
-          <State {...summary} />
+          {summary.busy && !summary.data ? (
+            <SkeletonCards variant="partner" />
+          ) : (
+            <State {...summary} />
+          )}
           {summary.data && (
             <>
               <p>{summary.data.kitchens.map((k) => k.name).join(", ")}</p>
@@ -219,7 +228,9 @@ export default function Partner() {
                 {Object.entries(summary.data.totals).map(([k, v]) => (
                   <div key={k}>
                     {t(k)}
-                    <p className="metric">{v}</p>
+                    <p className="metric">
+                      <CountUp value={v} />
+                    </p>
                   </div>
                 ))}
               </div>

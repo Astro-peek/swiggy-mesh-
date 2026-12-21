@@ -2,7 +2,7 @@
 import { selectionFeedback } from "@/lib/motion";
 import { useEffect, useRef, useState } from "react";
 import { Lockup } from "@/components/Brand";
-import { QrCode } from "lucide-react";
+import { QrCode, ShieldCheck, Sparkles, Clock } from "lucide-react";
 import { api, Failure } from "@/lib/api";
 import { pay } from "@/lib/payment";
 import { day, stamp, countdown } from "@/lib/time";
@@ -15,6 +15,12 @@ import {
   useTransaction,
 } from "@/lib/context";
 import { State, Empty, Modal } from "@/components/ui";
+import {
+  CountUp,
+  CountdownRing,
+  SkeletonCards,
+  TiltPassCard,
+} from "@/components/Polish";
 import type {
   ActiveSubscriptionResponse as Active,
   CalculateSavingsResponse,
@@ -95,11 +101,39 @@ function Calculator() {
           onChange={(e) => c(+e.target.value)}
         />
       </label>
+      {result?.live_swiggy_benchmark_inr && (
+        <div className="benchmarkBar">
+          <span className="row" style={{ gap: 6 }}>
+            <Sparkles size={15} color="var(--brand)" />
+            <span>
+              {t("Live Swiggy avg near campus")}:{" "}
+              <b>₹{result.live_swiggy_benchmark_inr}</b>
+            </span>
+          </span>
+          {cost !== result.live_swiggy_benchmark_inr && (
+            <button
+              type="button"
+              className="chip"
+              onClick={() =>
+                c(
+                  Math.min(
+                    250,
+                    Math.max(80, result.live_swiggy_benchmark_inr!),
+                  ),
+                )
+              }
+            >
+              {t("Use live price")}
+            </button>
+          )}
+        </div>
+      )}
       <State busy={!result} error={err} />
       {result && (
         <>
           <b>
-            {t("Current spend")} ₹{result.current_monthly_spend_inr}
+            {t("Current spend")}{" "}
+            <CountUp prefix="₹" value={result.current_monthly_spend_inr} />
           </b>
           <table className="estimate">
             <thead>
@@ -114,7 +148,9 @@ function Calculator() {
                 <tr key={x.plan_code}>
                   <td>{x.display_name}</td>
                   <td>₹{x.effective_per_meal_inr}</td>
-                  <td>₹{x.savings_inr}</td>
+                  <td>
+                    <CountUp prefix="₹" value={x.savings_inr} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -256,9 +292,28 @@ function Plan({
       <p>
         {t("Pauses used")} · {a.pauses_used}/{a.max_pauses}
       </p>
+      <div
+        className={
+          late
+            ? "cutoffPill closed"
+            : Date.parse(cut) - now < 2 * 3600_000
+              ? "cutoffPill urgent"
+              : "cutoffPill"
+        }
+        role="status"
+      >
+        <span className="row" style={{ gap: 8 }}>
+          {!late && <span className="liveDot" aria-hidden="true" />}
+          <Clock size={15} />
+          <span>
+            {late ? t("Pause window closed") : t("Pause window closes in")}
+          </span>
+        </span>
+        {!late && <strong>{countdown(cut, now)}</strong>}
+      </div>
       <small>
         {a.paused_dates.length ? a.paused_dates.join(", ") : t("Next cutoff")} ·{" "}
-        {stamp(cut)} · {countdown(cut, now)}
+        {stamp(cut)}
       </small>
       {late || a.pauses_used >= a.max_pauses ? (
         <p className="notice">
@@ -299,9 +354,15 @@ function Plan({
             retry();
           }}
         >
-          <div className="pass stack">
-            <div className="passLogo">
-              <Lockup />
+          <TiltPassCard>
+            <div className="row between">
+              <div className="passLogo">
+                <Lockup />
+              </div>
+              <span className="sourceBadge verified">
+                <ShieldCheck size={13} />
+                {t("Verified pass")}
+              </span>
             </div>
             <h3>
               {a.plan?.display_name} · {pass.meal_slot_id}
@@ -317,20 +378,19 @@ function Plan({
             ) : (
               <>
                 <QR pass={pass} />
-                <strong>
-                  {t("active")} ·{" "}
-                  {countdown(pass.expires_at, Math.max(now, Date.now()))}
-                </strong>
-                <progress
-                  aria-label={t("Expires")}
-                  value={Math.min(600000, Date.parse(pass.expires_at) - now)}
-                  max={600000}
+                <CountdownRing
+                  remainingMs={Math.max(
+                    0,
+                    Date.parse(pass.expires_at) - Math.max(now, Date.now()),
+                  )}
+                  totalMs={600_000}
+                  label={`${t("Valid for")} ${countdown(pass.expires_at, Math.max(now, Date.now()))}`}
                 />
               </>
             )}
             <small>{stamp(pass.expires_at)}</small>
             <State {...task} />
-          </div>
+          </TiltPassCard>
         </Modal>
       )}
       {cancel && (
@@ -599,7 +659,11 @@ export default function Subscriptions() {
         </button>
       </div>
       {msg && <p role="status">{msg}</p>}
-      <State {...active} />
+      {active.busy && !active.data ? (
+        <SkeletonCards variant="plans" count={1} />
+      ) : (
+        <State {...active} />
+      )}
       {active.data?.subscription?.status === "active" && (
         <Plan data={active.data} retry={active.retry} notify={set} />
       )}
@@ -610,7 +674,11 @@ export default function Subscriptions() {
         </p>
       )}
       <Calculator />
-      <State {...plans} />
+      {plans.busy && !plans.data ? (
+        <SkeletonCards variant="plans" count={2} />
+      ) : (
+        <State {...plans} />
+      )}
       {plans.data &&
         active.data &&
         !active.data.subscription &&

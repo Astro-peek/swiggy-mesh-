@@ -5,8 +5,10 @@ import type {
   PlanSavingsComparisonDTO,
   SubscriptionPlanDTO,
 } from '@/types/api';
+import type { CampusRow } from '@/lib/db-types';
 import { requireRole } from '@/lib/auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { fetchLiveSwiggyPriceBenchmark } from '@/lib/mcp';
 import { apiSuccess, handleRouteError } from '@/lib/response';
 
 const calculateSavingsSchema = z
@@ -18,15 +20,31 @@ const calculateSavingsSchema = z
 
 export async function POST(req: NextRequest) {
   try {
-    await requireRole(req, ['student', 'ops']);
+    const { profile } = await requireRole(req, ['student', 'ops']);
     const body = calculateSavingsSchema.parse(await req.json());
     const supabase = getSupabaseAdmin();
 
-    const { data: plans } = await supabase
-      .from('subscription_plans')
-      .select('*')
-      .eq('is_active', true)
-      .order('price_inr', { ascending: true });
+    const [{ data: plans }, campusRes] = await Promise.all([
+      supabase
+        .from('subscription_plans')
+        .select('*')
+        .eq('is_active', true)
+        .order('price_inr', { ascending: true }),
+      profile.campus_id
+        ? supabase
+            .from('campuses')
+            .select('lat, lng')
+            .eq('id', profile.campus_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+
+    const campus = campusRes.data as Pick<CampusRow, 'lat' | 'lng'> | null;
+    const benchmark = await fetchLiveSwiggyPriceBenchmark({
+      lat: campus?.lat != null ? Number(campus.lat) : 12.9716,
+      lng: campus?.lng != null ? Number(campus.lng) : 77.5946,
+      campusId: profile.campus_id,
+    });
 
     const activePlans = (plans as SubscriptionPlanDTO[] | null) ?? [
       {
@@ -89,6 +107,9 @@ export async function POST(req: NextRequest) {
     const payload: CalculateSavingsResponse = {
       current_monthly_spend_inr: currentMonthlySpendInr,
       comparisons,
+      live_swiggy_benchmark_inr: benchmark.avgPriceInr,
+      live_benchmark_sample_count: benchmark.sampleCount,
+      live_benchmark_source: benchmark.source,
     };
 
     return apiSuccess(payload);

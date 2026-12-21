@@ -1,19 +1,21 @@
 "use client";
 import { selectionFeedback } from "@/lib/motion";
 import { foodFor } from "@/components/Brand";
-import { useState, useEffect } from "react";
+import { type CSSProperties, useState, useEffect } from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Search, Star, MapPin, Clock, Sparkles, ShieldCheck } from "lucide-react";
 import { useApp, useRead, useMe, useTask, useTransaction } from "@/lib/context";
 import { api } from "@/lib/api";
 import { periods, stamp } from "@/lib/time";
 import { Empty, State, Modal, Food, Help } from "@/components/ui";
 import { PromoCarousel } from "@/components/PromoCarousel";
+import { SkeletonCards } from "@/components/Polish";
 import type {
   ScoredDishDTO,
   OrderCheckoutResponse,
   DiscoveryNudgeDTO,
   OrderCheckoutRequest,
+  DineoutSpotDTO,
 } from "@/types/api";
 type Dish = ScoredDishDTO;
 function Fees({ d }: { d: Dish }) {
@@ -143,7 +145,13 @@ export default function Discover() {
     { taste_profile: f, profile } = useMe();
   const [published, publish] = useState(false),
     [setup, complete] = useState(false),
-    [diet, pickDiet] = useState("");
+    [diet, pickDiet] = useState(""),
+    [sourceTab, pickSource] = useState<"all" | "campus" | "swiggy" | "dineout">("all"),
+    [selectedSpot, setSelectedSpot] = useState<string>(""),
+    [spotDetails, setSpotDetails] = useState<
+      Record<string, { summary: string; slots: string[] }>
+    >({}),
+    slotTask = useTask();
   const [locked, lock] = useState(false);
   const [q, search] = useState(""),
     [meal, choose] = useState(""),
@@ -173,6 +181,12 @@ export default function Discover() {
       "",
       !!token,
     ),
+    dineout = useRead(
+      "dineout",
+      "q=" + encodeURIComponent(q.trim() || meal || "dinner"),
+      "",
+      sourceTab === "dineout",
+    ),
     plans = useRead("plans"),
     data = feed.data,
     live = data?.source === "swiggy_mcp";
@@ -182,15 +196,46 @@ export default function Discover() {
       show(data.nudge);
     }
   }, [data]);
-  const items = data?.items.filter(
-    (x) =>
+  const items = data?.items.filter((x) => {
+    const origin =
+      x.source_origin ?? (live ? "swiggy_food" : "campus_menu");
+    const matchesSource =
+      sourceTab === "all" ||
+      (sourceTab === "campus" && origin === "campus_menu") ||
+      (sourceTab === "swiggy" && origin === "swiggy_food");
+    return (
+      matchesSource &&
       (!diet || x.diet_type === diet) &&
       (!category || x.category === category) &&
       [x.dish_name, x.source_name, ...x.tags]
         .join(" ")
         .toLowerCase()
-        .includes(q.toLowerCase().trim()),
-  );
+        .includes(q.toLowerCase().trim())
+    );
+  });
+
+  function loadSpotSlots(spot: DineoutSpotDTO) {
+    setSelectedSpot(spot.id);
+    if (spotDetails[spot.id]) return;
+    slotTask.run(async () => {
+      const res = await api("dineout", undefined, {
+        query:
+          "q=" +
+          encodeURIComponent(q.trim() || "dinner") +
+          "&restaurant_id=" +
+          encodeURIComponent(spot.id),
+      });
+      if (res.selected_spot_details) {
+        setSpotDetails((prev) => ({
+          ...prev,
+          [spot.id]: {
+            summary: res.selected_spot_details!.summary,
+            slots: res.selected_spot_details!.slots,
+          },
+        }));
+      }
+    });
+  }
   return (
     <>
       {published && (
@@ -258,118 +303,276 @@ export default function Discover() {
       {plans.data?.recommend_subscription && (
         <Link href="/subscriptions">{t("Compare monthly savings")} →</Link>
       )}
-      <State {...feed} />
-      {data && !feed.busy && !feed.error && (
+      <div className="row wrap" role="group" aria-label={t("Discover")}>
+        {(
+          [
+            ["all", "All sources"],
+            ["campus", "Campus verified"],
+            ["swiggy", "Swiggy live"],
+            ["dineout", "Dineout spots"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            className="chip"
+            aria-pressed={sourceTab === key}
+            onClick={(e) => {
+              selectionFeedback(e.currentTarget);
+              pickSource(key);
+            }}
+          >
+            {key === "swiggy" && <Sparkles size={14} />}
+            {key === "campus" && <ShieldCheck size={14} />}
+            {t(label)}
+          </button>
+        ))}
+      </div>
+      {data?.allergen_fallback_applied && sourceTab !== "dineout" && (
+        <p className="notice" role="status">
+          {t("Allergen safety active")}
+        </p>
+      )}
+      {sourceTab === "dineout" ? (
         <>
-          <small>
-            {live
-              ? t("Live restaurant menu")
-              : t("Campus menu · updated") +
-                " " +
-                stamp(data.last_confirmed_at)}
-          </small>
-          <div className="row wrap">
-            {Array.from(new Set(data.items.map((d) => d.category))).map((x) => (
-              <button
-                key={x}
-                className="chip"
-                aria-pressed={category === x}
-                onClick={(e) => {
-                  selectionFeedback(e.currentTarget);
-                  filter(category === x ? "" : x);
-                }}
-              >
-                {t(x)}
-              </button>
-            ))}
-          </div>
-          {(diet || new Set(data.items.map((d) => d.diet_type)).size > 1) && (
-            <div className="row wrap">
-              {Array.from(new Set(data.items.map((d) => d.diet_type))).map(
-                (d) => (
-                  <button
-                    className="chip"
-                    key={d}
-                    aria-pressed={diet === d}
-                    onClick={(e) => {
-                      selectionFeedback(e.currentTarget);
-                      pickDiet(diet === d ? "" : d);
-                    }}
-                  >
-                    {t(d)}
-                  </button>
-                ),
-              )}
-            </div>
+          {dineout.busy && !dineout.data ? (
+            <SkeletonCards variant="dishes" count={3} />
+          ) : (
+            <State {...dineout} />
           )}
-          {!items?.length && (
+          {dineout.data && !dineout.busy && !dineout.error && (
             <>
-              <Empty />
-              <button
-                className="soft"
-                onClick={() => {
-                  search("");
-                  filter("");
-                  pickDiet("");
-                  choose("");
-                }}
-              >
-                {t("Clear filters")}
-              </button>
+              <div className="row between">
+                <h2>{t("Weekend campus dineout")}</h2>
+                <span
+                  className={
+                    dineout.data.source === "swiggy_dineout"
+                      ? "sourceBadge live"
+                      : "sourceBadge verified"
+                  }
+                >
+                  {dineout.data.source === "swiggy_dineout"
+                    ? t("Live Swiggy Dineout")
+                    : t("Campus hangout picks")}
+                </span>
+              </div>
+              {!dineout.data.spots.length && <Empty />}
+              {dineout.data.spots.map((spot, idx) => {
+                const detail = spotDetails[spot.id];
+                const isOpen = selectedSpot === spot.id;
+                const slots = detail?.slots?.length ? detail.slots : spot.slots;
+                return (
+                  <article
+                    key={spot.id}
+                    className="card dineoutCard staggerItem"
+                    style={{ "--i": idx } as CSSProperties}
+                  >
+                    <div className="row between">
+                      <div>
+                        <small className="row">
+                          <MapPin size={13} />
+                          {spot.locality}
+                        </small>
+                        <h3>{spot.name}</h3>
+                      </div>
+                      {spot.rating != null && (
+                        <span className="ratingPill">
+                          <Star size={12} fill="currentColor" />
+                          {spot.rating.toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+                    <p>
+                      {spot.cuisines.join(" · ")}
+                      {spot.cost_for_two_inr
+                        ? ` · ₹${spot.cost_for_two_inr} ${t("for two")}`
+                        : ""}
+                    </p>
+                    {spot.offer_text && (
+                      <span className="badge">{spot.offer_text}</span>
+                    )}
+                    <button
+                      type="button"
+                      className="soft"
+                      disabled={slotTask.busy && isOpen}
+                      onClick={() => loadSpotSlots(spot)}
+                    >
+                      <Clock size={16} />
+                      {t("Check table slots")}
+                    </button>
+                    {isOpen && (
+                      <div className="stack" style={{ gap: 8 }}>
+                        {slotTask.busy && !detail && <State busy />}
+                        {detail?.summary && <small>{detail.summary}</small>}
+                        <small>{t("Available slots today")}</small>
+                        {slots.length ? (
+                          <div className="row wrap">
+                            {slots.map((s) => (
+                              <span key={s} className="slotPill">
+                                {s}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          !slotTask.busy && (
+                            <small>{t("No live slots found")}</small>
+                          )
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </>
           )}
-          {items?.map((d) => {
-            const pic = foodFor(d.dish_name);
-            return (
-              <article key={d.id} className="card dishCard">
-                <div className="row between">
-                  <div>
-                    <small>{d.source_name}</small>
-                    <h2>{d.dish_name}</h2>
-                    <p>
-                      ₹{d.price_inr} ·{" "}
-                      <span
-                        className={
-                          ["non_veg", "eggetarian"].includes(d.diet_type)
-                            ? "text-danger"
-                            : "text-success"
-                        }
+        </>
+      ) : (
+        <>
+          {feed.busy && !data ? (
+            <SkeletonCards variant="dishes" count={3} />
+          ) : (
+            <State {...feed} />
+          )}
+          {data && !feed.busy && !feed.error && (
+            <>
+              <small>
+                {live
+                  ? t("Live restaurant menu")
+                  : t("Campus menu · updated") +
+                    " " +
+                    stamp(data.last_confirmed_at)}
+              </small>
+              <div className="row wrap">
+                {Array.from(new Set(data.items.map((d) => d.category))).map((x) => (
+                  <button
+                    key={x}
+                    className="chip"
+                    aria-pressed={category === x}
+                    onClick={(e) => {
+                      selectionFeedback(e.currentTarget);
+                      filter(category === x ? "" : x);
+                    }}
+                  >
+                    {t(x)}
+                  </button>
+                ))}
+              </div>
+              {(diet || new Set(data.items.map((d) => d.diet_type)).size > 1) && (
+                <div className="row wrap">
+                  {Array.from(new Set(data.items.map((d) => d.diet_type))).map(
+                    (d) => (
+                      <button
+                        className="chip"
+                        key={d}
+                        aria-pressed={diet === d}
+                        onClick={(e) => {
+                          selectionFeedback(e.currentTarget);
+                          pickDiet(diet === d ? "" : d);
+                        }}
                       >
-                        ● {t(d.diet_type)}
-                      </span>
-                    </p>
-                  </div>
-                  {pic && (
-                    <div className="w-24 shrink-0">
-                      <Food name={pic} />
-                    </div>
+                        {t(d)}
+                      </button>
+                    ),
                   )}
                 </div>
-                <div>
-                  <span className="badge">
-                    {d.score}/100 {t("match")}
-                  </span>{" "}
-                  {d.match_reasons.slice(0, 2).join(" · ")}
-                </div>
-                <small>
-                  {d.allergen_data_verified
-                    ? t("Listed allergens") +
-                      " · " +
-                      (d.declared_allergens.join(", ") || "—")
-                    : t("Allergen details unverified")}
-                </small>
-                <Fees d={d} />
-                <button
-                  onClick={(e) => {
-                    selectionFeedback(e.currentTarget);
-                    set(d);
-                  }}
-                >
-                  {t("Order now")}
-                </button>
-              </article>
-            );
-          })}
+              )}
+              {!items?.length && (
+                <>
+                  <Empty />
+                  <button
+                    className="soft"
+                    onClick={() => {
+                      search("");
+                      filter("");
+                      pickDiet("");
+                      choose("");
+                      pickSource("all");
+                    }}
+                  >
+                    {t("Clear filters")}
+                  </button>
+                </>
+              )}
+              {items?.map((d, idx) => {
+                const pic = foodFor(d.dish_name);
+                const isSwiggyDish =
+                  d.source_origin === "swiggy_food" ||
+                  (d.source_origin === undefined && live);
+                return (
+                  <article
+                    key={d.id}
+                    className="card dishCard staggerItem"
+                    style={{ "--i": idx } as CSSProperties}
+                  >
+                    <div className="row between">
+                      <div>
+                        <div className="row wrap" style={{ gap: 6 }}>
+                          <small>{d.source_name}</small>
+                          <span
+                            className={
+                              isSwiggyDish
+                                ? "sourceBadge live"
+                                : "sourceBadge verified"
+                            }
+                          >
+                            {isSwiggyDish
+                              ? t("Swiggy live")
+                              : t("Campus verified")}
+                          </span>
+                          {d.rating != null && (
+                            <span className="ratingPill">
+                              <Star size={11} fill="currentColor" />
+                              {d.rating.toFixed(1)}
+                            </span>
+                          )}
+                        </div>
+                        <h2>{d.dish_name}</h2>
+                        <p>
+                          ₹{d.price_inr} ·{" "}
+                          <span
+                            className={
+                              ["non_veg", "eggetarian"].includes(d.diet_type)
+                                ? "text-danger"
+                                : "text-success"
+                            }
+                          >
+                            ● {t(d.diet_type)}
+                          </span>
+                        </p>
+                      </div>
+                      {pic && (
+                        <div className="w-24 shrink-0">
+                          <Food name={pic} />
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <span className="badge">
+                        {d.score}/100 {t("match")}
+                      </span>{" "}
+                      {d.match_reasons.slice(0, 2).join(" · ")}
+                    </div>
+                    <small>
+                      {d.allergen_data_verified
+                        ? t("Listed allergens") +
+                          " · " +
+                          (d.declared_allergens.join(", ") || "—")
+                        : t("Allergen details unverified")}
+                    </small>
+                    <Fees d={d} />
+                    <button
+                      onClick={(e) => {
+                        selectionFeedback(e.currentTarget);
+                        set(d);
+                      }}
+                    >
+                      {t("Order now")}
+                    </button>
+                  </article>
+                );
+              })}
+            </>
+          )}
         </>
       )}
       {nudge && (

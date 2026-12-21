@@ -5,6 +5,7 @@ import { useRead, useApp, useTask } from "@/lib/context";
 import { api } from "@/lib/api";
 import { stamp } from "@/lib/time";
 import { State, Empty } from "@/components/ui";
+import { CountUp, SkeletonCards } from "@/components/Polish";
 import { useEntrance } from "@/lib/motion";
 import type { RedeemPreviewResponse } from "@/types/api";
 export default function Wallet() {
@@ -23,7 +24,11 @@ export default function Wallet() {
       <div className="row between">
         <h1>{t("Wallet")}</h1>
       </div>
-      <State {...wallet} />
+      {wallet.busy && !w ? (
+        <SkeletonCards variant="wallet" />
+      ) : (
+        <State {...wallet} />
+      )}
       {w && (
         <>
           <div ref={balanceRef} className="card balance">
@@ -32,7 +37,7 @@ export default function Wallet() {
               {t("Available balance")}
             </div>
             <h2 className="metric">
-              {w.active_balance} {t("Coins")}
+              <CountUp value={w.active_balance} /> {t("Coins")}
             </h2>
             <small>
               {t("No cash value. Non-transferable. 60-day FIFO expiry.")}

@@ -73,7 +73,7 @@ test("frozen DTOs and every method/path match handlers", () => {
             .replace(/\[.*?\]/, ":id"),
       ),
     );
-  assert.equal(routes.length, 36);
+  assert.equal(routes.length, 38);
   assert.deepEqual(
     Object.values(endpoints)
       .map((x) => x.join(" "))

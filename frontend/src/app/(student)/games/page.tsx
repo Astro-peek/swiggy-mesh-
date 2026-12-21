@@ -22,8 +22,15 @@ import type {
   StartGameResponse as Game,
   SubmitGameResponse,
   SanitizedMemoryMatchDeck,
+  SpinThaliResponse,
 } from "@/types/api";
 import { State, Empty, Options } from "@/components/ui";
+import {
+  CoinBurst,
+  CountUp,
+  SkeletonCards,
+  SpinWheel,
+} from "@/components/Polish";
 function Memory({
   deck,
   done,
@@ -121,15 +128,20 @@ function Play({ game: g, exit }: { game: Game; exit: () => void }) {
     );
   if (result)
     return (
-      <div ref={reward} className="card streak">
+      <div
+        ref={reward}
+        className="card streak"
+        style={{ position: "relative", overflow: "visible" }}
+      >
+        {result.coins_awarded > 0 && <CoinBurst trigger={result.session_id} />}
         <h2>
-          {result.score} / {result.max_score} · +{result.coins_awarded}{" "}
-          {t("Coins")}
+          {result.score} / {result.max_score} · +
+          <CountUp value={result.coins_awarded} /> {t("Coins")}
         </h2>
         {result.is_practice && <p>{t("practice")}</p>}
         {result.cap_reached && <p>{t("ERR_DAILY_COIN_CAP")}</p>}
         <p>
-          {t("Balance")} {result.new_balance} · {t("Streak")}{" "}
+          {t("Balance")} <CountUp value={result.new_balance} /> · {t("Streak")}{" "}
           {result.streak.current_activity_streak}
         </p>
         {profile.is_adult_verified &&
@@ -169,19 +181,44 @@ function Play({ game: g, exit }: { game: Game; exit: () => void }) {
     );
   return (
     <section ref={question} className="card">
-      <h2>{t(g.game_type)}</h2>
+      <div className="row between">
+        <h2>{t(g.game_type)}</h2>
+        {!memory && idx > 0 && (
+          <span className="badge">
+            {t("Combo")} ×{idx}
+          </span>
+        )}
+      </div>
       {g.is_practice && <p className="badge">{t("practice")}</p>}
       {g.game_type !== "this_or_that" && (
-        <label>
-          {t("Timer")}
-          <select value={timer} onChange={(e) => select(e.target.value)}>
-            <Options items={["standard", "relaxed", "off"]} />
-          </select>
-          {timer !== "off" &&
-            (seconds >= limit
-              ? t("Time up · keep playing at your pace")
-              : limit - seconds + "s")}
-        </label>
+        <div className="stack" style={{ gap: 8 }}>
+          <label>
+            {t("Timer")}
+            <select value={timer} onChange={(e) => select(e.target.value)}>
+              <Options items={["standard", "relaxed", "off"]} />
+            </select>
+            {timer !== "off" &&
+              (seconds >= limit
+                ? t("Time up · keep playing at your pace")
+                : limit - seconds + "s")}
+          </label>
+          {timer !== "off" && (
+            <div className="timerTrack" aria-hidden="true">
+              <div
+                className={
+                  seconds / limit > 0.8
+                    ? "timerFill crit"
+                    : seconds / limit > 0.55
+                      ? "timerFill warn"
+                      : "timerFill"
+                }
+                style={{
+                  width: `${Math.max(0, Math.min(100, ((limit - seconds) / limit) * 100))}%`,
+                }}
+              />
+            </div>
+          )}
+        </div>
       )}
       {!memory && (
         <progress
@@ -260,12 +297,26 @@ function Play({ game: g, exit }: { game: Game; exit: () => void }) {
   );
 }
 export default function Games() {
-  const { t } = useApp(),
+  const { t, refresh } = useApp(),
     hub = useRead("hub"),
     h = hub.data,
     task = useTask(),
+    spinTask = useTask(),
     [game, set] = useState<Game>(),
+    [spinResult, setSpinResult] = useState<SpinThaliResponse>(),
     now = useClock();
+
+  async function doSpin() {
+    let outcome: SpinThaliResponse | undefined;
+    await spinTask.run(async () => {
+      outcome = await api("spin", undefined);
+      setSpinResult(outcome);
+      await refresh();
+      hub.retry();
+    });
+    return outcome;
+  }
+
   return (
     <>
       <h1>{t("Play & earn")}</h1>
@@ -279,20 +330,32 @@ export default function Games() {
         />
       ) : (
         <>
-          <State {...hub} />
+          {hub.busy && !h ? (
+            <SkeletonCards variant="games" count={3} />
+          ) : (
+            <State {...hub} />
+          )}
           {h && (
             <>
               <div className="card streak">
                 <h2 className="row">
-                  <Flame color="var(--primary)" />
-                  {t("Streak")} {h.streaks.current_activity_streak}
+                  <Flame
+                    color="var(--primary)"
+                    className={
+                      h.streaks.current_activity_streak > 0
+                        ? "flamePulse"
+                        : undefined
+                    }
+                  />
+                  {t("Streak")}{" "}
+                  <CountUp value={h.streaks.current_activity_streak} />
                 </h2>
                 <p>
                   {t("Freezes")} {h.streaks.freezes_available}/2 ·{" "}
                   {t("Order streak")} {h.streaks.current_order_streak}
                 </p>
                 <b>
-                  {h.earned_today}/{h.daily_cap} {t("Coins")}
+                  <CountUp value={h.earned_today} />/{h.daily_cap} {t("Coins")}
                 </b>
                 <progress
                   aria-label={t("Coins")}
@@ -304,6 +367,18 @@ export default function Games() {
                   {countdown(day(1, now) + "T00:00:00+05:30", now)}
                 </small>
               </div>
+              <SpinWheel
+                onSpin={doSpin}
+                busy={spinTask.busy}
+                result={spinResult}
+                alreadySpun={Boolean(h.spin_played_today)}
+                practiceOnly={
+                  !h.kill_switches.earning_enabled ||
+                  h.earned_today >= h.daily_cap
+                }
+                streakCount={h.streaks.current_activity_streak}
+              />
+              <State {...spinTask} />
               {!h.kill_switches.earning_enabled && (
                 <p className="notice">
                   {t("ERR_KILL_SWITCH_ACTIVE")} · {t("practice")}

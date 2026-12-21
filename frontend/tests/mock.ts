@@ -29,6 +29,7 @@ type FixtureMap = {
   "POST /menus/:id/confirm": Sample<Output<"confirm">>;
   "POST /menus/manual": Sample<Output<"manual">>;
   "GET /discovery/recommendations": Sample<Output<"feed">>;
+  "GET /discovery/dineout": Sample<Output<"dineout">>;
   "POST /orders/checkout": Sample<Output<"order">>;
   "GET /subscriptions/plans": Sample<Output<"plans">>;
   "POST /subscriptions/calculate-savings": Sample<Output<"savings">>;
@@ -42,6 +43,7 @@ type FixtureMap = {
   "GET /games/hub": Sample<Output<"hub">>;
   "POST /games/start": Sample<Output<"start">>;
   "POST /games/submit": Sample<Output<"submit">>;
+  "POST /games/spin": Sample<Output<"spin">>;
   "POST /games/taste-suggestion/confirm": Sample<Output<"suggest">>;
   "GET /coins/wallet": Sample<Output<"wallet">>;
   "POST /coins/redeem-preview": Sample<Output<"preview">>;
@@ -342,6 +344,22 @@ export async function setup(page: Page, role: UserRole = "student") {
             }
           : undefined,
       },
+      "GET /discovery/dineout": {
+        source: "campus_curated",
+        spots: [
+          {
+            id: "curated-1",
+            name: "Campus Courtyard Cafe",
+            locality: "North Gate Plaza",
+            rating: 4.5,
+            cost_for_two_inr: 450,
+            cuisines: ["North Indian", "Cafe"],
+            offer_text: "Flat 15% off with Student ID",
+            slots: ["13:00", "19:30", "20:30"],
+            source: "campus_curated",
+          },
+        ],
+      },
       "POST /orders/checkout": { order, coins_earned: 10, coins_spent: 0 },
       "POST /menus/manual": { upload_id: id, items: [dish] },
       "POST /menus/upload": { upload_id: id, draft_items: [dish] },
@@ -451,6 +469,16 @@ export async function setup(page: Page, role: UserRole = "student") {
         new_balance: 52,
         is_practice: control.practice,
         taste_suggestion: { prompt: "Add paneer?", tag: "paneer" },
+      },
+      "POST /games/spin": {
+        segment_index: 2,
+        segment_label: "Paneer Jackpot +5",
+        coins_awarded: control.practice ? 0 : 5,
+        is_practice: control.practice,
+        already_spun_today: false,
+        cap_reached: control.practice,
+        new_balance: 55,
+        streak_multiplier: 1,
       },
       "POST /games/taste-suggestion/confirm": {
         accepted: Boolean(body.accept),

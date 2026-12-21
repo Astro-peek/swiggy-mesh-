@@ -3,7 +3,7 @@
 // Seamless fallback to confirmed campus_menu_items (<24h freshness window)
 // =============================================================================
 
-import type { DietPattern, MealPeriod } from '@/types/api';
+import type { DietPattern, DineoutSpotDTO, MealPeriod } from '@/types/api';
 import type { CampusMenuItemRow } from '@/lib/db-types';
 import type { CandidateDish } from '@/lib/scoring';
 import { getServerEnv } from '@/lib/env';
@@ -275,15 +275,16 @@ function parseSwiggyMcpTextDishes(
     // Matches Swiggy search_menu lines like:
     // 1. Anand Special Thali - ₹410 | Veg | 4.4★ | Anand Sweets & Savouries (restaurantId: 15905) (ID: 59069747) [has addons]
     const match = line.match(
-      /^\d+\.\s+(.+?)\s+-\s+(?:₹|Rs\.?\s*)(\d+(?:\.\d+)?)\s*\|\s*([^|]+)\|\s*(?:[^|]*★\s*\|\s*)?(.+?)(?:\s*\(restaurantId:[^)]+\))?(?:\s*\(ID:\s*([^)]+)\))?(?:\s*\[[^\]]+\])?$/i
+      /^\d+\.\s+(.+?)\s+-\s+(?:₹|Rs\.?\s*)(\d+(?:\.\d+)?)\s*\|\s*([^|]+)\|\s*(?:(\d+(?:\.\d+)?)★\s*\|\s*)?(.+?)(?:\s*\(restaurantId:[^)]+\))?(?:\s*\(ID:\s*([^)]+)\))?(?:\s*\[[^\]]+\])?$/i
     );
     if (!match) continue;
 
     const dishName = match[1].trim();
     const priceInr = Number(match[2]);
     const dietRaw = match[3].trim().toLowerCase().replace('-', '_');
-    const sourceName = match[4].trim();
-    const itemId = (match[5] ?? '').trim() || `swiggy-${dishes.length + 1}`;
+    const ratingVal = match[4] ? Number(match[4]) : null;
+    const sourceName = match[5].trim();
+    const itemId = (match[6] ?? '').trim() || `swiggy-${dishes.length + 1}`;
 
     if (!dishName || Number.isNaN(priceInr)) continue;
 
@@ -292,13 +293,23 @@ function parseSwiggyMcpTextDishes(
       source_name: sourceName || 'Swiggy Partner',
       dish_name: dishName,
       price_inr: priceInr,
-      category: 'main',
+      category: /thali/i.test(dishName)
+        ? 'thali'
+        : /biryani|rice|pulao/i.test(dishName)
+          ? 'rice'
+          : /chai|coffee|shake|lassi|juice/i.test(dishName)
+            ? 'beverage'
+            : /samosa|chaat|fries|burger|roll|sandwich/i.test(dishName)
+              ? 'snacks'
+              : 'main',
       diet_type: normalizeDietType(dietRaw),
       meal_period: normalizedPeriod,
       declared_allergens: [],
       allergen_data_verified: false,
       tags: ['swiggy_mcp'],
       last_confirmed_at: nowIso,
+      source_origin: 'swiggy_food',
+      rating: ratingVal && Number.isFinite(ratingVal) ? ratingVal : null,
     });
   }
 
@@ -341,6 +352,11 @@ function parseMcpDishes(payload: unknown): CandidateDish[] {
         allergen_data_verified: Boolean(item.allergen_data_verified ?? false),
         tags: Array.isArray(item.tags) ? item.tags.map(String) : [],
         last_confirmed_at: String(item.last_confirmed_at ?? nowIso),
+        source_origin: 'swiggy_food',
+        rating:
+          item.rating != null && !Number.isNaN(Number(item.rating))
+            ? Number(item.rating)
+            : null,
       };
     })
     .filter((d): d is CandidateDish => d !== null);
@@ -384,6 +400,8 @@ export async function queryCampusFallback(
     allergen_data_verified: Boolean(row.allergen_data_verified),
     tags: row.tags ?? [],
     last_confirmed_at: row.last_confirmed_at ?? row.created_at,
+    source_origin: 'campus_menu',
+    rating: null,
   }));
 
   return { dishes, lastConfirmedAt };
@@ -582,4 +600,442 @@ export async function fetchDiscoveryCandidates(params: {
     lastConfirmedAt: fallback.lastConfirmedAt,
     dishes: fallback.dishes,
   };
+}
+
+// =============================================================================
+// Swiggy Dineout MCP — Weekend Campus Hangouts, Details & Table Slots
+// =============================================================================
+
+interface DineoutCacheEntry {
+  source: 'swiggy_dineout' | 'campus_curated';
+  spots: DineoutSpotDTO[];
+  expiresAt: number;
+}
+
+const dineoutCache = new Map<string, DineoutCacheEntry>();
+
+const CURATED_DINEOUT_FALLBACK: DineoutSpotDTO[] = [
+  {
+    id: 'curated-chai-courtyard',
+    name: 'Campus Courtyard Cafe',
+    locality: 'North Gate Plaza',
+    rating: 4.5,
+    cost_for_two_inr: 450,
+    cuisines: ['North Indian', 'Cafe', 'Snacks'],
+    offer_text: 'Flat 15% off with Student ID',
+    slots: ['13:00', '13:30', '19:30', '20:00', '20:30'],
+    source: 'campus_curated',
+  },
+  {
+    id: 'curated-spice-junction',
+    name: 'Spice Junction Bistro',
+    locality: 'Academic Avenue',
+    rating: 4.3,
+    cost_for_two_inr: 600,
+    cuisines: ['Thali', 'Biryani', 'Chinese'],
+    offer_text: 'Group 5+ complimentary starters',
+    slots: ['12:30', '13:30', '19:00', '20:00', '21:00'],
+    source: 'campus_curated',
+  },
+  {
+    id: 'curated-dosa-hub',
+    name: 'South Brew & Dosa Co.',
+    locality: 'Hostel Ring Road',
+    rating: 4.6,
+    cost_for_two_inr: 350,
+    cuisines: ['South Indian', 'Filter Coffee'],
+    offer_text: '10% off weekend brunch',
+    slots: ['11:30', '12:30', '18:30', '19:30'],
+    source: 'campus_curated',
+  },
+];
+
+async function invokeSwiggyMcpTool(params: {
+  endpointUrl: string;
+  toolName: string;
+  args: Record<string, unknown>;
+  signal: AbortSignal;
+}): Promise<string> {
+  const env = getServerEnv();
+  const run = async (token: string): Promise<string> => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const initRes = await fetch(params.endpointUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-03-26',
+          capabilities: {},
+          clientInfo: { name: 'swiggy-mess-plus', version: '1.0.0' },
+        },
+      }),
+      signal: params.signal,
+    });
+    if (!initRes.ok) {
+      throw new Error(`MCP initialize HTTP ${initRes.status}`);
+    }
+
+    const sessionId = initRes.headers.get('mcp-session-id');
+    const sessionHeaders: Record<string, string> = sessionId
+      ? { ...headers, 'mcp-session-id': sessionId }
+      : headers;
+
+    try {
+      await fetch(params.endpointUrl, {
+        method: 'POST',
+        headers: sessionHeaders,
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'notifications/initialized',
+        }),
+        signal: params.signal,
+      }).catch(() => {});
+
+      const callRes = await fetch(params.endpointUrl, {
+        method: 'POST',
+        headers: sessionHeaders,
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'tools/call',
+          params: {
+            name: params.toolName,
+            arguments: params.args,
+          },
+        }),
+        signal: params.signal,
+      });
+      if (!callRes.ok) {
+        throw new Error(`MCP tools/call HTTP ${callRes.status}`);
+      }
+
+      const callJson = parseMcpResponseBody(
+        await callRes.text(),
+        callRes.headers.get('content-type') ?? ''
+      ) as {
+        result?: { content?: Array<{ type?: string; text?: string }> };
+      } | null;
+
+      return (callJson?.result?.content ?? [])
+        .filter((p) => p.type === 'text' && p.text)
+        .map((p) => p.text ?? '')
+        .join('\n');
+    } finally {
+      if (sessionId) {
+        await fetch(params.endpointUrl, {
+          method: 'DELETE',
+          headers: sessionHeaders,
+          signal: AbortSignal.timeout(1500),
+        }).catch(() => {});
+      }
+    }
+  };
+
+  const activeToken = runtimeAccessToken || env.swiggyMcpApiKey;
+  try {
+    return await run(activeToken);
+  } catch (err) {
+    const isUnauthorized =
+      err instanceof Error && err.message.includes('HTTP 401');
+    const activeRefresh = runtimeRefreshToken || env.swiggyMcpRefreshToken;
+    if (isUnauthorized && activeRefresh && env.swiggyMcpClientId) {
+      const renewed = await refreshSwiggyAccessToken(
+        env.swiggyMcpClientId,
+        activeRefresh,
+        params.signal
+      );
+      if (renewed) return run(renewed);
+    }
+    throw err;
+  }
+}
+
+function parseDineoutSpotsText(text: string): DineoutSpotDTO[] {
+  const spots: DineoutSpotDTO[] = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    // Matches lines like:
+    // 1. Lunch Box - AT -  | 4.6★ | ₹500 for two | Yelahanka (ID: 577863)
+    const numMatch = line.match(/^\d+\.\s+(.+?)\s*\(ID:\s*([^)]+)\)\s*$/i);
+    if (!numMatch) continue;
+    const body = numMatch[1];
+    const id = numMatch[2].trim();
+    const parts = body.split('|').map((s) => s.trim());
+    const namePart = (parts[0] ?? '').replace(/\s*-\s*$/, '').trim();
+    if (!namePart) continue;
+
+    let rating: number | null = null;
+    let costForTwo: number | null = null;
+    let locality = 'Nearby Campus';
+    const cuisines: string[] = [];
+    let offerText: string | null = null;
+
+    for (let i = 1; i < parts.length; i++) {
+      const seg = parts[i];
+      if (!seg) continue;
+      const rMatch = seg.match(/(\d+(?:\.\d+)?)★/);
+      if (rMatch) {
+        const n = Number(rMatch[1]);
+        rating = n > 0 ? n : null;
+        continue;
+      }
+      const cMatch = seg.match(/(?:₹|Rs\.?\s*)(\d+)/i);
+      if (cMatch) {
+        costForTwo = Number(cMatch[1]);
+        continue;
+      }
+      if (/off|discount|deal|flat/i.test(seg)) {
+        offerText = seg;
+        continue;
+      }
+      if (i === parts.length - 1) {
+        locality = seg;
+      } else {
+        cuisines.push(seg);
+      }
+    }
+
+    spots.push({
+      id,
+      name: namePart,
+      locality,
+      rating,
+      cost_for_two_inr: costForTwo,
+      cuisines: cuisines.length ? cuisines : ['Dineout'],
+      offer_text: offerText,
+      slots: [],
+      source: 'swiggy_dineout',
+    });
+  }
+  return spots;
+}
+
+function extractTimeSlotsFromText(text: string): string[] {
+  const matches = text.match(/\b(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?(?:AM|PM))?\b/gi) ?? [];
+  return Array.from(new Set(matches.map((s) => s.trim()))).slice(0, 8);
+}
+
+export async function fetchSwiggyDineoutSpots(params: {
+  lat: number;
+  lng: number;
+  query: string;
+  restaurantId?: string | null;
+  dateIst: string;
+}): Promise<{
+  source: 'swiggy_dineout' | 'campus_curated';
+  spots: DineoutSpotDTO[];
+  selectedSpotDetails?: { id: string; summary: string; slots: string[] };
+}> {
+  const env = getServerEnv();
+  const endpointUrl = env.swiggyMcpDineoutUrl;
+  const cacheKey = `${params.lat.toFixed(3)}:${params.lng.toFixed(3)}:${params.query.toLowerCase()}`;
+
+  let source: 'swiggy_dineout' | 'campus_curated' = 'campus_curated';
+  let spots: DineoutSpotDTO[] = CURATED_DINEOUT_FALLBACK;
+
+  const cached = dineoutCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    source = cached.source;
+    spots = cached.spots;
+  } else if (endpointUrl && env.swiggyMcpApiKey) {
+    try {
+      const text = await invokeSwiggyMcpTool({
+        endpointUrl,
+        toolName: 'search_restaurants_dineout',
+        args: {
+          query: params.query || 'dinner',
+          latitude: params.lat,
+          longitude: params.lng,
+          limit: 6,
+        },
+        signal: AbortSignal.timeout(MCP_TIMEOUT_MS),
+      });
+      const parsed = parseDineoutSpotsText(text);
+      if (parsed.length > 0) {
+        source = 'swiggy_dineout';
+        spots = parsed;
+        dineoutCache.set(cacheKey, {
+          source,
+          spots,
+          expiresAt: Date.now() + MCP_CACHE_TTL_MS,
+        });
+      }
+    } catch (err) {
+      console.warn('[SwiggyDineoutMCP] Falling back to curated campus spots:', err);
+    }
+  }
+
+  let selectedSpotDetails:
+    | { id: string; summary: string; slots: string[] }
+    | undefined;
+
+  if (params.restaurantId) {
+    const curatedHit = CURATED_DINEOUT_FALLBACK.find(
+      (s) => s.id === params.restaurantId
+    );
+    if (curatedHit || !endpointUrl || !env.swiggyMcpApiKey) {
+      selectedSpotDetails = {
+        id: params.restaurantId,
+        summary: curatedHit
+          ? `${curatedHit.name} (${curatedHit.locality}) · ${curatedHit.offer_text ?? 'Student-friendly group seating'}`
+          : 'Walk-in and group table seating available near campus.',
+        slots: curatedHit?.slots ?? ['13:00', '19:30', '20:30'],
+      };
+    } else {
+      try {
+        const signal = AbortSignal.timeout(MCP_TIMEOUT_MS);
+        const [detailsRes, slotsRes] = await Promise.allSettled([
+          invokeSwiggyMcpTool({
+            endpointUrl,
+            toolName: 'get_restaurant_details',
+            args: {
+              restaurantId: params.restaurantId,
+              latitude: params.lat,
+              longitude: params.lng,
+            },
+            signal,
+          }),
+          invokeSwiggyMcpTool({
+            endpointUrl,
+            toolName: 'get_available_slots',
+            args: {
+              restaurantId: params.restaurantId,
+              date: params.dateIst,
+              latitude: params.lat,
+              longitude: params.lng,
+            },
+            signal,
+          }),
+        ]);
+
+        const detailText =
+          detailsRes.status === 'fulfilled' ? detailsRes.value : '';
+        const slotText = slotsRes.status === 'fulfilled' ? slotsRes.value : '';
+        const slots = extractTimeSlotsFromText(slotText || detailText);
+        const firstLines = detailText
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(0, 3)
+          .join(' · ');
+
+        selectedSpotDetails = {
+          id: params.restaurantId,
+          summary:
+            firstLines ||
+            'Live Swiggy Dineout restaurant details fetched. Check available table slots below.',
+          slots,
+        };
+      } catch (err) {
+        console.warn('[SwiggyDineoutMCP] Details/slots lookup fallback:', err);
+        selectedSpotDetails = {
+          id: params.restaurantId,
+          summary: 'Live table slots temporarily unavailable. Walk-in seating may be available.',
+          slots: [],
+        };
+      }
+    }
+  }
+
+  return { source, spots, selectedSpotDetails };
+}
+
+// =============================================================================
+// Live Swiggy Food Price Benchmark (10-min Cache) for Savings Calculator
+// =============================================================================
+
+interface PriceBenchmarkCache {
+  avgPriceInr: number;
+  sampleCount: number;
+  source: 'swiggy_food' | 'campus_menu';
+  expiresAt: number;
+}
+
+const benchmarkCache = new Map<string, PriceBenchmarkCache>();
+
+export async function fetchLiveSwiggyPriceBenchmark(params: {
+  lat: number | null;
+  lng: number | null;
+  campusId: string | null;
+}): Promise<{
+  avgPriceInr: number | null;
+  sampleCount: number;
+  source: 'swiggy_food' | 'campus_menu';
+}> {
+  const env = getServerEnv();
+  const key = `${params.campusId ?? 'default'}:${params.lat?.toFixed(2) ?? 'x'}:${params.lng?.toFixed(2) ?? 'x'}`;
+  const hit = benchmarkCache.get(key);
+  if (hit && hit.expiresAt > Date.now()) {
+    return {
+      avgPriceInr: hit.avgPriceInr,
+      sampleCount: hit.sampleCount,
+      source: hit.source,
+    };
+  }
+
+  if (env.swiggyMcpEndpointUrl && env.swiggyMcpApiKey && params.lat != null && params.lng != null) {
+    try {
+      const text = await invokeSwiggyMcpTool({
+        endpointUrl: env.swiggyMcpEndpointUrl,
+        toolName: 'search_menu',
+        args: {
+          query: 'thali',
+          latitude: params.lat,
+          longitude: params.lng,
+        },
+        signal: AbortSignal.timeout(4500),
+      });
+      const dishes = parseSwiggyMcpTextDishes(text, 'lunch');
+      const prices = dishes
+        .map((d) => d.price_inr)
+        .filter((p) => Number.isFinite(p) && p >= 40 && p <= 800)
+        .sort((a, b) => a - b);
+      if (prices.length > 0) {
+        const median = prices[Math.floor(prices.length / 2)];
+        const avgPriceInr = Math.round(Math.min(250, Math.max(80, median)));
+        benchmarkCache.set(key, {
+          avgPriceInr,
+          sampleCount: prices.length,
+          source: 'swiggy_food',
+          expiresAt: Date.now() + 10 * 60 * 1000,
+        });
+        return {
+          avgPriceInr,
+          sampleCount: prices.length,
+          source: 'swiggy_food',
+        };
+      }
+    } catch {
+      // Fall through to campus menu benchmark
+    }
+  }
+
+  const fallback = await queryCampusFallback(params.campusId);
+  const prices = fallback.dishes
+    .map((d) => d.price_inr)
+    .filter((p) => Number.isFinite(p) && p > 0);
+  if (prices.length > 0) {
+    const avg = Math.round(prices.reduce((a, b) => a + b, 0) / prices.length);
+    benchmarkCache.set(key, {
+      avgPriceInr: avg,
+      sampleCount: prices.length,
+      source: 'campus_menu',
+      expiresAt: Date.now() + 10 * 60 * 1000,
+    });
+    return {
+      avgPriceInr: avg,
+      sampleCount: prices.length,
+      source: 'campus_menu',
+    };
+  }
+
+  return { avgPriceInr: null, sampleCount: 0, source: 'campus_menu' };
 }

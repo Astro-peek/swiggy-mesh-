@@ -23,6 +23,8 @@ export interface CandidateDish {
   allergen_data_verified: boolean;
   tags: string[];
   last_confirmed_at: string;
+  source_origin?: 'campus_menu' | 'swiggy_food';
+  rating?: number | null;
 }
 
 export type UserTasteProfile = Pick<
@@ -219,11 +221,17 @@ export function rankCandidateDishes(
 
   const scored: ScoredDishDTO[] = safeDishes.map((dish) => {
     const result = scoreDish(dish, taste, mealPeriod);
+    const feeSource =
+      dish.source_origin === 'swiggy_food'
+        ? 'swiggy_mcp'
+        : dish.source_origin === 'campus_menu'
+          ? 'campus_fallback'
+          : source;
     return {
       ...dish,
       score: result.total,
       match_reasons: result.matchReasons,
-      fee_breakdown: calculateFeeBreakdown(dish.price_inr, source),
+      fee_breakdown: calculateFeeBreakdown(dish.price_inr, feeSource),
     };
   });
 

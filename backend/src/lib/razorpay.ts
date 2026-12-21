@@ -30,6 +30,15 @@ function hasLiveRazorpayKeys(): boolean {
   );
 }
 
+export function hasConfiguredWebhookSecret(): boolean {
+  const { razorpayWebhookSecret } = getServerEnv();
+  return (
+    Boolean(razorpayWebhookSecret) &&
+    !razorpayWebhookSecret.includes('placeholder') &&
+    !razorpayWebhookSecret.includes('your-razorpay')
+  );
+}
+
 /**
  * Creates a Razorpay Sandbox Order (or deterministic sandbox simulation if keys are unset).
  */
@@ -107,45 +116,49 @@ export async function issueRazorpayRefund(params: {
   if (
     hasLiveRazorpayKeys() &&
     params.paymentId &&
-    !params.paymentId.startsWith('pay_sbx_')
+    !params.paymentId.startsWith('pay_sbx_') &&
+    !params.paymentId.startsWith('pay_staging_')
   ) {
-    try {
-      const auth = Buffer.from(
-        `${env.razorpayKeyId}:${env.razorpayKeySecret}`
-      ).toString('base64');
+    const auth = Buffer.from(
+      `${env.razorpayKeyId}:${env.razorpayKeySecret}`
+    ).toString('base64');
 
-      const res = await fetch(
-        `https://api.razorpay.com/v1/payments/${encodeURIComponent(params.paymentId)}/refund`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${auth}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            amount: amountPaise,
-            notes: params.notes ?? {},
-          }),
-          signal: AbortSignal.timeout(8_000),
-        }
-      );
-
-      if (res.ok) {
-        const json = (await res.json()) as {
-          id: string;
-          amount: number;
-          status: string;
-        };
-        return {
-          refund_id: json.id,
-          amount_paise: json.amount,
-          status: json.status ?? 'processed',
-          simulated: false,
-        };
+    const res = await fetch(
+      `https://api.razorpay.com/v1/payments/${encodeURIComponent(params.paymentId)}/refund`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: amountPaise,
+          notes: params.notes ?? {},
+        }),
+        signal: AbortSignal.timeout(8_000),
       }
-    } catch (err) {
-      console.warn('[Razorpay] Refund API unreachable, using sandbox simulation:', err);
+    );
+
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => null)) as {
+        error?: { description?: string };
+      } | null;
+      throw new Error(
+        `Razorpay refund failed (${res.status}): ${errBody?.error?.description ?? 'unknown error'}`
+      );
     }
+
+    const json = (await res.json()) as {
+      id: string;
+      amount: number;
+      status: string;
+    };
+    return {
+      refund_id: json.id,
+      amount_paise: json.amount,
+      status: json.status ?? 'processed',
+      simulated: false,
+    };
   }
 
   const hashSuffix = createHash('sha256')
@@ -169,7 +182,7 @@ export function verifyRazorpayWebhookSignature(
   signatureHeader: string | null
 ): boolean {
   const { razorpayWebhookSecret } = getServerEnv();
-  if (!razorpayWebhookSecret || !signatureHeader) {
+  if (!hasConfiguredWebhookSecret() || !signatureHeader) {
     return false;
   }
 

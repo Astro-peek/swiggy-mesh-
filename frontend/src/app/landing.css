@@ -1,0 +1,936 @@
+.landing {
+  background: var(--surface);
+  color: var(--text);
+  --bound: min(1200px, 90%);
+}
+
+.landing main {
+  padding: 0;
+}
+
+.bound {
+  width: var(--bound);
+  margin: auto;
+}
+
+.siteHead {
+  background: var(--surface);
+
+  position: sticky;
+  top: 0;
+  z-index: 9;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.siteHead > .bound {
+  height: 76px;
+}
+
+.siteHead .brand {
+  background: var(--brand);
+  padding: 6px 11px;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: 600;
+  gap: 5px;
+}
+
+.siteHead .brand img {
+  width: 84px;
+}
+
+.siteHead nav,
+.actions {
+  gap: clamp(12px, 1.8vw, 24px);
+}
+
+.siteHead nav a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--body);
+  font-size: 14.5px;
+  font-weight: 500;
+  min-height: 44px;
+  transition: color var(--motion) var(--ease);
+}
+
+.siteHead nav a:hover {
+  color: var(--nav);
+}
+
+.actions .plain {
+  font-size: 14px;
+  color: var(--strong);
+  font-weight: 500;
+  min-width: 40px;
+}
+
+.actions .signin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--strong);
+  font-size: 14.5px;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  transition:
+    background var(--motion) var(--ease),
+    border-color var(--motion) var(--ease);
+}
+
+.actions .signin:hover {
+  background: var(--cream);
+  border-color: var(--pale);
+  color: var(--ink);
+}
+
+.landing .btn {
+  padding: 11px 18px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  font-weight: 600;
+  min-height: 44px;
+}
+
+.mobileMenu {
+  display: none;
+}
+
+.mast {
+  background: var(--brand);
+  overflow: hidden;
+  position: relative;
+}
+
+.stage {
+  display: grid;
+  grid-template-columns: 54% 46%;
+  align-items: center;
+  padding: 48px 0 124px;
+  position: relative;
+}
+
+.platter {
+  width: 46%;
+  max-width: 560px;
+  position: absolute;
+  right: -1%;
+  top: 6%;
+  filter: var(--food-shadow);
+  pointer-events: none;
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  position: relative;
+  z-index: 1;
+}
+
+.campStamp {
+  font-weight: 600;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.intro h1 {
+  color: var(--surface);
+  font-size: clamp(44px, 4.4vw, 56px);
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  font-weight: 700;
+  max-width: 600px;
+}
+
+.introSub {
+  font-size: clamp(16px, 1.35vw, 18px);
+  font-weight: 500;
+  max-width: 500px;
+  color: var(--strong);
+  line-height: 1.5;
+}
+
+.quickfind {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 44px;
+  align-items: center;
+  width: min(100%, 560px);
+  padding: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  border-radius: 14px;
+}
+
+.quickfind button:first-child {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--strong);
+  padding-inline: 10px;
+}
+
+.quickfind label {
+  display: block;
+  border-left: 1px solid var(--border);
+  margin-left: 4px;
+}
+
+.quickfind input {
+  border: none;
+  font-size: 15px;
+  min-height: 42px;
+}
+
+.quickfind input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.quickfind svg:first-child {
+  color: var(--nav);
+}
+
+.heroActions {
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.heroActions .btn {
+  background: var(--strong);
+  color: var(--surface);
+  font-size: 15px;
+  padding: 12px 20px;
+}
+
+.heroActions .btn:hover {
+  background: var(--ink);
+}
+
+.heroLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--strong);
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  transition: background var(--motion) var(--ease);
+}
+
+.heroLink:hover {
+  background: var(--surface);
+}
+
+.services {
+  position: relative;
+  margin-top: -68px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  z-index: 2;
+}
+
+.services > a,
+.offers > a,
+.duo article,
+.ecosystemCard {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  border-radius: 18px;
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 220ms var(--ease),
+    box-shadow 220ms var(--ease),
+    border-color 220ms var(--ease);
+}
+
+.services > a {
+  min-height: 196px;
+  padding-bottom: 84px;
+}
+
+.services h2 {
+  font-size: 19px;
+  font-weight: 600;
+  margin: 10px 0 4px;
+}
+
+.services p {
+  font-weight: 400;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.services > a > svg {
+  color: var(--nav);
+}
+
+.services span {
+  display: grid;
+  place-items: center;
+  background: var(--brand);
+  color: var(--surface);
+  position: absolute;
+  bottom: 18px;
+  left: 20px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.services .food {
+  position: absolute;
+  right: -5%;
+  bottom: -18%;
+  width: 52%;
+  max-width: 148px;
+  filter: var(--tile-shadow);
+}
+
+.services a:nth-child(n + 3) .food {
+  bottom: -11%;
+  width: 47%;
+}
+
+.landing section {
+  padding-block: 52px;
+}
+
+.landing section h2 {
+  font-size: clamp(26px, 2.3vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.foodrail .row button {
+  background: var(--divider);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  padding: 10px;
+  min-width: 44px;
+  color: var(--strong);
+}
+
+.foodrail .row button:hover {
+  background: var(--salt);
+  border-color: var(--pale);
+  color: var(--ink);
+}
+
+.rail {
+  display: flex;
+  overflow: auto;
+  gap: 18px;
+  scroll-snap-type: x mandatory;
+  padding: 20px 4px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.rail a {
+  flex: 0 0 max(124px, 12.2%);
+  scroll-snap-align: start;
+  text-align: center;
+  color: var(--strong);
+  text-transform: capitalize;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.rail img {
+  margin-bottom: 10px;
+}
+
+.journey {
+  border-top: 1px solid var(--hairline);
+}
+
+.journey ol {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 18px;
+  margin-top: 28px;
+}
+
+.journey li {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  position: relative;
+  font-weight: 500;
+  font-size: 15px;
+  color: var(--strong);
+}
+
+.journey li svg {
+  padding: 12px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--salt);
+  color: var(--nav);
+}
+
+.journey li:not(:last-child):after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  left: 60px;
+  right: 8px;
+  border-top: 2px dashed var(--pale);
+}
+
+.band,
+.duo article {
+  background: var(--cream);
+}
+
+.pair,
+.duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5%;
+  align-items: center;
+}
+
+.pair h2 {
+  margin-block: 14px;
+}
+
+.pair p,
+.duo p,
+.offers p,
+.pickup p,
+.ecosystemCard p {
+  color: var(--body);
+  margin: 8px 0 18px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.kicker {
+  color: var(--nav);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.example {
+  display: grid;
+  gap: 14px;
+  background: var(--surface);
+  padding: 24px;
+  border-radius: 18px;
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow);
+}
+
+.example form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.example form label {
+  flex: 1;
+  min-width: 120px;
+}
+
+.miniPhoto {
+  width: 92px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.miniPhoto:after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--brand);
+  animation: scan 2.2s ease-in-out alternate infinite;
+}
+
+.offers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin: 24px 0;
+}
+
+.offers > a:nth-child(2) {
+  border-color: var(--nav);
+  background: var(--cream);
+}
+
+.offers h3 {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.offers strong {
+  display: inline-block;
+  font-size: 28px;
+  font-weight: 600;
+  margin-top: 10px;
+}
+
+.offers small {
+  display: block;
+  margin-top: 10px;
+  color: var(--success);
+  font-weight: 600;
+}
+
+.offers p,
+.pickup p {
+  margin-bottom: 0;
+}
+
+.pickup {
+  gap: 16px;
+  padding: 20px;
+  border: 1px dashed var(--control);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.ecosystemGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.ecosystemCard {
+  box-shadow: none;
+  background: var(--bg);
+}
+
+.ecosystemCard svg {
+  color: var(--nav);
+  margin-bottom: 12px;
+}
+
+.ecosystemCard h3 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.ecosystemCard p {
+  margin-bottom: 0;
+  font-size: 14px;
+}
+
+.landing .duo {
+  padding-top: 0;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.duo article {
+  padding: 28px;
+  box-shadow: none;
+  border-color: var(--pale);
+}
+
+.duo article > svg {
+  color: var(--nav);
+  margin-bottom: 14px;
+}
+
+.duo a {
+  display: inline-block;
+  margin-right: 18px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+#rewards .badge {
+  margin-bottom: 12px;
+}
+
+.join {
+  text-align: center;
+  background: var(--brand);
+}
+
+.join h2 {
+  color: var(--surface);
+  margin-bottom: 20px;
+}
+
+.landing footer {
+  background: var(--ink);
+  color: var(--surface);
+  padding: 44px 0;
+}
+
+.landing footer .row {
+  gap: 14px 22px;
+  margin-block: 22px;
+}
+
+.landing footer a {
+  color: var(--surface);
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.landing footer a:hover {
+  color: var(--salt);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.landing footer p {
+  font-size: 13px;
+  color: var(--surface);
+  opacity: 0.85;
+}
+
+.drawer a {
+  min-height: 44px;
+}
+
+.services img,
+.rail img {
+  transition: transform 220ms var(--ease);
+}
+
+@media (hover: hover) {
+  .services > a:hover,
+  .offers > a:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-md);
+  }
+  .services > a:hover img,
+  .rail > a:hover img {
+    transform: scale(1.04);
+  }
+}
+
+@media (max-width: 1024px) {
+  .siteHead nav,
+  .actions > .btn {
+    display: none;
+  }
+  .mobileMenu {
+    display: inline-flex;
+  }
+  .siteHead > .bound {
+    height: 68px;
+  }
+  .services {
+    gap: 12px;
+  }
+  .services h2 {
+    font-size: 17px;
+  }
+  .services span {
+    left: 16px;
+  }
+  .services p {
+    font-size: 13px;
+  }
+  .stage {
+    grid-template-columns: 56% 44%;
+    padding: 36px 0 98px;
+  }
+  .platter {
+    width: 44%;
+    top: 12%;
+  }
+  .quickfind {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .quickfind button:first-child {
+    grid-column: 1 / -1;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    justify-content: flex-start;
+  }
+  .quickfind label {
+    border: none;
+    margin: 0;
+  }
+  .intro {
+    gap: 14px;
+  }
+  .intro h1 {
+    font-size: clamp(34px, 5vw, 44px);
+  }
+  .ecosystemGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 740px) {
+  .siteHead .brand img {
+    width: 72px;
+  }
+  .siteHead .brand {
+    font-size: 15.5px;
+    padding: 5px 8px;
+  }
+  .actions {
+    gap: 6px;
+  }
+  .actions .plain {
+    min-width: 34px;
+    padding: 4px;
+    font-size: 14px;
+  }
+  .actions .signin {
+    font-size: 13.5px;
+    padding: 6px 11px;
+    min-height: 36px;
+  }
+  .stage {
+    display: block;
+    padding: 28px 0 84px;
+  }
+  .intro h1 {
+    font-size: clamp(30px, 7.6vw, 36px);
+    max-width: 74%;
+  }
+  .introSub {
+    font-size: 15px;
+    max-width: 74%;
+  }
+  .campStamp {
+    font-size: 12px;
+  }
+  .platter {
+    width: 46%;
+    top: 14%;
+    right: -15%;
+  }
+  .quickfind {
+    margin-top: 6px;
+  }
+  .services {
+    grid-template-columns: 1fr 1fr;
+    margin-top: -54px;
+  }
+  .services > a {
+    border-radius: 16px;
+    min-height: 160px;
+    padding: 14px 14px 64px;
+  }
+  .services h2 {
+    font-size: 16.5px;
+    margin: 6px 0 4px;
+  }
+  .services p {
+    font-size: 12.5px;
+  }
+  .services span {
+    height: 28px;
+    width: 28px;
+    bottom: 14px;
+    left: 14px;
+  }
+  .services .food,
+  .services a:nth-child(n + 3) .food {
+    bottom: -12%;
+    max-width: 112px;
+  }
+  .landing section {
+    padding-block: 34px;
+  }
+  .landing section h2 {
+    font-size: 24px;
+  }
+  .rail {
+    gap: 12px;
+  }
+  .rail a {
+    flex-basis: 96px;
+    font-size: 14px;
+  }
+  .journey ol,
+  .pair,
+  .duo,
+  .offers {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .journey li {
+    display: flex;
+    align-items: center;
+  }
+  .journey li:not(:last-child):after {
+    display: none;
+  }
+  .example,
+  .duo article {
+    padding: 18px;
+  }
+  .pickup {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 380px) {
+  .siteHead .brand img {
+    width: 64px;
+  }
+  .siteHead .brand {
+    font-size: 14.5px;
+  }
+  .actions {
+    gap: 4px;
+  }
+  .actions .signin {
+    font-size: 12.5px;
+    padding: 5px 8px;
+  }
+  .intro h1 {
+    font-size: 30px;
+    max-width: 78%;
+  }
+  .introSub {
+    max-width: 78%;
+    font-size: 14px;
+  }
+  .platter {
+    top: 18%;
+    right: -18%;
+  }
+}
+
+.siteHead .brand {
+  color: var(--ink);
+}
+.landing .siteHead .actions > .btn {
+  color: var(--ink);
+  background: var(--brand);
+}
+.landing .siteHead .actions > .btn:hover {
+  background: var(--peach);
+}
+.intro h1 span {
+  display: block;
+}
+.intro h1 {
+  font-size: clamp(42px, 3.9vw, 54px);
+  line-height: 1.13;
+  letter-spacing: -0.03em;
+  font-weight: 650;
+}
+.campStamp {
+  background: none;
+  padding: 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.introSub {
+  max-width: 470px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.platter {
+  top: 50%;
+  translate: 0 -53%;
+  right: 0;
+}
+.services > a > svg,
+.ecosystemCard svg,
+.duo article > svg,
+.kicker svg {
+  color: var(--brand);
+}
+.services span {
+  background: var(--brand);
+  color: var(--ink);
+}
+.services p {
+  color: var(--body);
+}
+.ecosystemCard {
+  background: var(--cream);
+}
+.landing footer {
+  background: var(--ink);
+}
+.landing .join h2 {
+  color: var(--ink);
+}
+.planShow > .offers > a small {
+  color: var(--body);
+}
+.planShow > .offers > a:nth-child(2) {
+  border-color: var(--brand);
+}
+.rail a:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 1024px) {
+  .intro h1 {
+    font-size: clamp(35px, 4.4vw, 43px);
+  }
+}
+@media (max-width: 740px) {
+  .intro h1 {
+    font-size: clamp(30px, 7vw, 36px);
+    max-width: 70%;
+    line-height: 1.16;
+  }
+  .introSub {
+    font-size: 14px;
+    width: 68%;
+    line-height: 1.5;
+  }
+  .platter {
+    top: 13%;
+    width: 51%;
+    right: -19%;
+    translate: 0 0;
+  }
+  .siteHead .brand {
+    font-size: 15px;
+  }
+  .heroActions {
+    flex-wrap: wrap;
+  }
+  .stage {
+    padding-top: 23px;
+  }
+}
+@media (max-width: 365px) {
+  .intro h1 {
+    font-size: 29px;
+  }
+  .introSub {
+    width: 70%;
+  }
+  .platter {
+    right: -22%;
+    top: 16%;
+  }
+  .services > a {
+    padding-inline: 10px;
+  }
+}

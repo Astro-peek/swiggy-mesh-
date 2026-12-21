@@ -13,28 +13,34 @@ export function middleware(request: NextRequest) {
       : configuredOrigin
     : origin || '*';
 
-  if (request.method === 'OPTIONS') {
-    const preflight = new NextResponse(null, { status: 204 });
-    preflight.headers.set('Access-Control-Allow-Origin', allowOrigin);
-    preflight.headers.set('Access-Control-Allow-Methods', ALLOWED_METHODS);
-    preflight.headers.set('Access-Control-Allow-Headers', ALLOWED_HEADERS);
-    if (allowOrigin !== '*') {
-      preflight.headers.set('Access-Control-Allow-Credentials', 'true');
+  const applySecurityHeaders = (res: NextResponse) => {
+    res.headers.set('Access-Control-Allow-Origin', allowOrigin);
+    res.headers.set('Access-Control-Allow-Methods', ALLOWED_METHODS);
+    res.headers.set('Access-Control-Allow-Headers', ALLOWED_HEADERS);
+    res.headers.set('Vary', 'Origin');
+    res.headers.set('X-Content-Type-Options', 'nosniff');
+    res.headers.set('Referrer-Policy', 'no-referrer');
+    if (process.env.NODE_ENV === 'production') {
+      res.headers.set(
+        'Strict-Transport-Security',
+        'max-age=31536000; includeSubDomains'
+      );
     }
+    if (allowOrigin !== '*') {
+      res.headers.set('Access-Control-Allow-Credentials', 'true');
+    }
+    return res;
+  };
+
+  if (request.method === 'OPTIONS') {
+    const preflight = applySecurityHeaders(new NextResponse(null, { status: 204 }));
     preflight.headers.set('Access-Control-Max-Age', '86400');
     return preflight;
   }
 
-  const response = NextResponse.next();
-  response.headers.set('Access-Control-Allow-Origin', allowOrigin);
-  response.headers.set('Access-Control-Allow-Methods', ALLOWED_METHODS);
-  response.headers.set('Access-Control-Allow-Headers', ALLOWED_HEADERS);
-  if (allowOrigin !== '*') {
-    response.headers.set('Access-Control-Allow-Credentials', 'true');
-  }
-  return response;
+  return applySecurityHeaders(NextResponse.next());
 }
 
 export const config = {
-  matcher: ['/api/v1/:path*'],
+  matcher: ['/api/v1/:path*', '/api/health'],
 };

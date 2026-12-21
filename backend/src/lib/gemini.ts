@@ -13,7 +13,9 @@ import type {
 } from '@/types/api';
 import { getServerEnv } from '@/lib/env';
 
-const MODEL_NAME = 'gemini-2.5-flash';
+function getModelName(): string {
+  return getServerEnv().geminiModel;
+}
 const OCR_TIMEOUT_MS = 28_000;
 const SUPPORT_CHAT_TIMEOUT_MS = 4_500;
 
@@ -170,34 +172,42 @@ export async function extractMenuItemsWithGemini(params: {
 
   const prompt = `Extract all menu dishes from "${params.sourceName}". Output strict JSON only.`;
 
-  const response = await withTimeout(
-    ai.models.generateContent({
-      model: MODEL_NAME,
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              inlineData: {
-                mimeType: params.mimeType,
-                data: params.fileBuffer.toString('base64'),
+  let rawText: string;
+  try {
+    const response = await withTimeout(
+      ai.models.generateContent({
+        model: getModelName(),
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  mimeType: params.mimeType,
+                  data: params.fileBuffer.toString('base64'),
+                },
               },
-            },
-            { text: prompt },
-          ],
+              { text: prompt },
+            ],
+          },
+        ],
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          temperature: 0.1,
         },
-      ],
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        temperature: 0.1,
-      },
-    }),
-    OCR_TIMEOUT_MS,
-    'Gemini Menu OCR'
-  );
+      }),
+      OCR_TIMEOUT_MS,
+      'Gemini Menu OCR'
+    );
 
-  const rawText = sanitizeJsonText(response.text ?? '{"items":[]}');
+    rawText = sanitizeJsonText(response.text ?? '{"items":[]}');
+  } catch (err) {
+    if (err instanceof GeminiUnavailableError) throw err;
+    throw new GeminiUnavailableError(
+      err instanceof Error ? err.message : 'Gemini OCR request failed.'
+    );
+  }
   let parsed: Record<string, unknown>;
   try {
     parsed = JSON.parse(rawText) as Record<string, unknown>;
@@ -281,7 +291,7 @@ export async function generateGroundedSupportReply(
   try {
     const response = await withTimeout(
       ai.models.generateContent({
-        model: MODEL_NAME,
+        model: getModelName(),
         contents: [
           {
             role: 'user',

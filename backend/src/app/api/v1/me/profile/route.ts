@@ -21,8 +21,20 @@ const patchProfileSchema = z
 
 export async function PATCH(req: NextRequest) {
   try {
-    const { userId } = await requireRole(req, ['student', 'partner', 'ops']);
+    const { userId, profile } = await requireRole(req, ['student', 'partner', 'ops']);
     const body = patchProfileSchema.parse(await req.json());
+
+    if (
+      profile.is_adult_verified &&
+      body.date_of_birth !== undefined &&
+      body.date_of_birth !== profile.date_of_birth
+    ) {
+      throw new ApiRouteError(
+        403,
+        'ERR_FORBIDDEN',
+        'date_of_birth cannot be modified after 18+ verification.'
+      );
+    }
 
     const updateFields: Record<string, unknown> = {
       updated_at: new Date().toISOString(),

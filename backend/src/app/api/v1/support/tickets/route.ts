@@ -51,7 +51,6 @@ function toStudentRefundDecisionDto(row: RefundDecisionRow): RefundDecisionDTO {
     id: row.id,
     ticket_id: row.ticket_id,
     order_id: row.order_id,
-    rule_version: row.rule_version,
     decision: row.decision,
     claim_amount_inr: Number(row.claim_amount_inr),
     approved_amount_inr: Number(row.approved_amount_inr),

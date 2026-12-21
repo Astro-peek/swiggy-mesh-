@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.env*
+!.env.example
+*.tsbuildinfo
+.vercel/
+test-results/
+*.log
+test-results.json
+.next-dev/
+.DS_Store

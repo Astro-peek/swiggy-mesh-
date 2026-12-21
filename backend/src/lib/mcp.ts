@@ -54,6 +54,167 @@ function normalizeMealPeriod(raw: unknown): MealPeriod {
   return 'all_day';
 }
 
+function parseMcpResponseBody(rawText: string, contentType: string): unknown {
+  if (contentType.includes('text/event-stream')) {
+    const dataLines = rawText
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trim())
+      .filter((chunk) => chunk && chunk !== '[DONE]');
+    for (let i = dataLines.length - 1; i >= 0; i--) {
+      try {
+        return JSON.parse(dataLines[i]);
+      } catch {
+        // Ignore non-JSON SSE lines
+      }
+    }
+    return null;
+  }
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    return null;
+  }
+}
+
+async function callSwiggyFoodMcpJsonRpc(params: {
+  endpointUrl: string;
+  apiKey: string;
+  lat: number;
+  lng: number;
+  mealPeriod: string;
+  signal: AbortSignal;
+}): Promise<CandidateDish[]> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json, text/event-stream',
+  };
+  if (params.apiKey) {
+    headers.Authorization = `Bearer ${params.apiKey}`;
+  }
+
+  // 1. Streamable HTTP MCP initialize handshake
+  const initRes = await fetch(params.endpointUrl, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'swiggy-mess-plus', version: '1.0.0' },
+      },
+    }),
+    signal: params.signal,
+  });
+
+  if (!initRes.ok) {
+    throw new Error(`MCP initialize HTTP ${initRes.status}`);
+  }
+
+  const sessionId = initRes.headers.get('mcp-session-id');
+  const sessionHeaders: Record<string, string> = sessionId
+    ? { ...headers, 'mcp-session-id': sessionId }
+    : headers;
+
+  try {
+    // Complete MCP handshake notification
+    await fetch(params.endpointUrl, {
+      method: 'POST',
+      headers: sessionHeaders,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'notifications/initialized',
+      }),
+      signal: params.signal,
+    }).catch(() => {});
+
+    // 2. Discover available read-only food tools
+    const listRes = await fetch(params.endpointUrl, {
+      method: 'POST',
+      headers: sessionHeaders,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/list',
+        params: {},
+      }),
+      signal: params.signal,
+    });
+    if (!listRes.ok) {
+      throw new Error(`MCP tools/list HTTP ${listRes.status}`);
+    }
+
+    const listJson = parseMcpResponseBody(
+      await listRes.text(),
+      listRes.headers.get('content-type') ?? ''
+    ) as { result?: { tools?: Array<{ name?: string }> } } | null;
+
+    const tools = listJson?.result?.tools ?? [];
+    const searchTool = tools.find((t) =>
+      /search|restaurant|food|menu|dish/i.test(String(t.name ?? ''))
+    );
+    if (!searchTool?.name) return [];
+
+    // 3. Call read-only food search tool
+    const callRes = await fetch(params.endpointUrl, {
+      method: 'POST',
+      headers: sessionHeaders,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: {
+          name: searchTool.name,
+          arguments: {
+            query: params.mealPeriod === 'all_day' ? 'meal' : params.mealPeriod,
+            lat: params.lat,
+            lng: params.lng,
+          },
+        },
+      }),
+      signal: params.signal,
+    });
+    if (!callRes.ok) {
+      throw new Error(`MCP tools/call HTTP ${callRes.status}`);
+    }
+
+    const callJson = parseMcpResponseBody(
+      await callRes.text(),
+      callRes.headers.get('content-type') ?? ''
+    ) as {
+      result?: { content?: Array<{ type?: string; text?: string }>; structuredContent?: unknown };
+    } | null;
+
+    if (callJson?.result?.structuredContent) {
+      const structured = parseMcpDishes(callJson.result.structuredContent);
+      if (structured.length > 0) return structured;
+    }
+
+    for (const part of callJson?.result?.content ?? []) {
+      if (part.type === 'text' && part.text) {
+        try {
+          const parsed = parseMcpDishes(JSON.parse(part.text));
+          if (parsed.length > 0) return parsed;
+        } catch {
+          // Ignore non-JSON text block
+        }
+      }
+    }
+    return [];
+  } finally {
+    if (sessionId) {
+      await fetch(params.endpointUrl, {
+        method: 'DELETE',
+        headers: sessionHeaders,
+        signal: AbortSignal.timeout(1500),
+      }).catch(() => {});
+    }
+  }
+}
+
 function parseMcpDishes(payload: unknown): CandidateDish[] {
   const obj = payload as {
     items?: unknown[];
@@ -172,39 +333,70 @@ export async function fetchDiscoveryCandidates(params: {
     }
 
     try {
-      const url = new URL(env.swiggyMcpEndpointUrl);
-      url.searchParams.set('lat', String(params.lat));
-      url.searchParams.set('lng', String(params.lng));
-      url.searchParams.set('meal_period', params.mealPeriod);
+      const signal = AbortSignal.timeout(MCP_TIMEOUT_MS);
+      const parsedEndpoint = new URL(env.swiggyMcpEndpointUrl);
+      const isLocalHttp =
+        parsedEndpoint.protocol === 'http:' &&
+        (parsedEndpoint.hostname === 'localhost' || parsedEndpoint.hostname === '127.0.0.1');
+      if (parsedEndpoint.protocol !== 'https:' && !isLocalHttp) {
+        throw new Error('Insecure non-HTTPS MCP endpoint rejected.');
+      }
+      let dishes: CandidateDish[] = [];
 
-      const headers: Record<string, string> = {
-        Accept: 'application/json',
-      };
-      if (env.swiggyMcpApiKey) {
-        headers.Authorization = `Bearer ${env.swiggyMcpApiKey}`;
+      if (parsedEndpoint.hostname === 'mcp.swiggy.com') {
+        dishes = await callSwiggyFoodMcpJsonRpc({
+          endpointUrl: env.swiggyMcpEndpointUrl,
+          apiKey: env.swiggyMcpApiKey,
+          lat: params.lat!,
+          lng: params.lng!,
+          mealPeriod: params.mealPeriod,
+          signal,
+        });
+      } else {
+        const url = new URL(env.swiggyMcpEndpointUrl);
+        url.searchParams.set('lat', String(params.lat));
+        url.searchParams.set('lng', String(params.lng));
+        url.searchParams.set('meal_period', params.mealPeriod);
+
+        const headers: Record<string, string> = {
+          Accept: 'application/json',
+        };
+        if (env.swiggyMcpApiKey) {
+          headers.Authorization = `Bearer ${env.swiggyMcpApiKey}`;
+        }
+
+        const res = await fetch(url.toString(), {
+          method: 'GET',
+          headers,
+          signal,
+        });
+
+        if (res.ok) {
+          const json: unknown = await res.json();
+          dishes = parseMcpDishes(json);
+        } else if (res.status === 405 || res.status === 406) {
+          dishes = await callSwiggyFoodMcpJsonRpc({
+            endpointUrl: env.swiggyMcpEndpointUrl,
+            apiKey: env.swiggyMcpApiKey,
+            lat: params.lat!,
+            lng: params.lng!,
+            mealPeriod: params.mealPeriod,
+            signal,
+          });
+        }
       }
 
-      const res = await fetch(url.toString(), {
-        method: 'GET',
-        headers,
-        signal: AbortSignal.timeout(MCP_TIMEOUT_MS),
-      });
-
-      if (res.ok) {
-        const json: unknown = await res.json();
-        const dishes = parseMcpDishes(json);
-        if (dishes.length > 0) {
-          mcpCache.set(cacheKey, {
-            dishes,
-            expiresAt: Date.now() + MCP_CACHE_TTL_MS,
-          });
-          return {
-            source: 'swiggy_mcp',
-            fallbackUsed: false,
-            lastConfirmedAt: null,
-            dishes,
-          };
-        }
+      if (dishes.length > 0) {
+        mcpCache.set(cacheKey, {
+          dishes,
+          expiresAt: Date.now() + MCP_CACHE_TTL_MS,
+        });
+        return {
+          source: 'swiggy_mcp',
+          fallbackUsed: false,
+          lastConfirmedAt: null,
+          dishes,
+        };
       }
     } catch (err) {
       console.warn('[SwiggyMCP] Falling back to confirmed campus menu:', err);

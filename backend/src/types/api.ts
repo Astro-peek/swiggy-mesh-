@@ -124,8 +124,6 @@ export interface ProfileDTO {
   preferred_lang: PreferredLang;
   date_of_birth: string | null;
   is_adult_verified: boolean;
-  holdout_group: boolean;
-  risk_flag: boolean;
   deleted_at: string | null;
   created_at: string;
   updated_at: string;
@@ -722,7 +720,6 @@ export interface RefundDecisionDTO {
   id: string;
   ticket_id: string;
   order_id: string | null;
-  rule_version: string;
   decision: RefundDecisionType;
   claim_amount_inr: number;
   approved_amount_inr: number;
@@ -730,6 +727,10 @@ export interface RefundDecisionDTO {
   razorpay_refund_id: string | null;
   decided_at: string;
   message: string; // Safe neutral message for student
+}
+
+export interface OpsRefundDecisionDTO extends RefundDecisionDTO {
+  rule_version: string;
 }
 
 export interface SupportTicketDTO {
@@ -893,7 +894,7 @@ export interface EscalatedTicketHandoffDTO {
     is_duplicate_hash: boolean;
     created_at: string;
   }>;
-  refund_decisions: RefundDecisionDTO[];
+  refund_decisions: OpsRefundDecisionDTO[];
 }
 
 export interface GetOpsAuditLogsResponse {
